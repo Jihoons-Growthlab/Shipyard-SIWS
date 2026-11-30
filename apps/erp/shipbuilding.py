@@ -112,6 +112,14 @@ def readiness(db):
     activities = {}
     for row in db.execute("SELECT * FROM activities WHERE block IS NOT NULL AND stage IN ('설계·구매','가공·조립','선행의장·도장')"):
         activities.setdefault(row['block'],[]).append(dict(row))
+    # Per-block lookups are read once for all blocks (one query per block was ~16 SQL each, 16k for the yard).
+    missing_by_block = {row[0]: row[1] for row in db.execute('''SELECT a.block, COUNT(*) FROM requirements r
+        JOIN activities a ON a.id=r.activity WHERE a.block IS NOT NULL
+        AND r.qty > COALESCE((SELECT SUM(i.qty) FROM issues i WHERE i.requirement=r.id),0) GROUP BY a.block''')}
+    moving_by_block = production.first_per(db.execute('SELECT block, id FROM moves WHERE confirmed_at IS NULL'), 'block')
+    erected = production.erected_days(db)
+    extra = [check.prepare(db) if hasattr(check, 'prepare') else (lambda block, plan, check=check: check(db, block, plan))
+             for check in EXTRA_BLOCKERS]
     output = []
     for block in db.execute('SELECT * FROM blocks ORDER BY id'):
         key = block['id']
@@ -124,9 +132,7 @@ def readiness(db):
                              'evidence':check['evidence'] if check else ''})
             if verdict in {'미확인','보류'}:
                 blockers.append(gate + ' ' + verdict)
-        missing = db.execute('''SELECT COUNT(*) FROM requirements r JOIN activities a ON a.id=r.activity
-            WHERE a.block=? AND r.qty > COALESCE((SELECT SUM(i.qty) FROM issues i WHERE i.requirement=r.id),0)''',
-            (key,)).fetchone()[0]
+        missing = missing_by_block.get(key, 0)
         if missing:
             blockers.append(f'미출고 자재 소요 {missing}건')
         for activity in activities.get(key,[]):
@@ -138,18 +144,18 @@ def readiness(db):
             if not assembly or assembly['verdict'] != '확인' or any(not item['actual'] for item in child_activities):
                 blockers.append('구성 블록 조립 미확인 ' + child)
         # A predecessor counts as erected only with a passing erection inspection record.
-        unmet = [prior for prior in sorted(set(predecessors.get(key,[]))) if not production.erected(db, prior)]
+        unmet = [prior for prior in sorted(set(predecessors.get(key,[]))) if not erected.get(prior)]
         if unmet:
             blockers.append('선행 블록 탑재 미확인 ' + ', '.join(unmet))
         plan = plans.get(key)
         if not plan:
             blockers.append('탑재 계획 미등록')
-        moving = db.execute('SELECT id FROM moves WHERE block=? AND confirmed_at IS NULL',(key,)).fetchone()
+        moving = moving_by_block.get(key)
         if moving:
             blockers.append('이동 중 ' + moving['id'])
-        for check in EXTRA_BLOCKERS:
-            blockers.extend(check(db, block, plan))
-        erected_day = production.erected(db, key)
+        for check in extra:
+            blockers.extend(check(block, plan))
+        erected_day = erected.get(key)
         output.append({'id':key,'hull':block['hull'],'location':block['location'],
                        'erection_plan':plan['id'] if plan else None,
                        'forecast':plan['forecast'] if plan else None,

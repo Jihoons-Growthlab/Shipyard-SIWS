@@ -143,16 +143,6 @@ def blockers(db, block, plan):
     return out
 
 
-def erected_days(db):
-    """production.erected() for every block in one query: block → day of its latest record if that record passed."""
-    days = {}
-    for row in db.execute('''SELECT block, inspection, erect_day FROM erection_records WHERE erect_day<=?
-            ORDER BY block, recorded_at DESC, id DESC''', ('9999-12-31',)):
-        if row['block'] not in days:
-            days[row['block']] = row['erect_day'] if row['inspection'] == '합격' else None
-    return days
-
-
 def booking_check(db):
     """booked() for many days from one read of dock_bookings."""
     spans = {}
@@ -161,10 +151,34 @@ def booking_check(db):
     return lambda dock, hull, day: any(start <= day <= end for start, end in spans.get((dock, hull), ()))
 
 
+def prepare_blockers(db):
+    """blockers() for many blocks: locations, bookings, cranes and weights are read once."""
+    kinds = {row['id']: row['kind'] for row in db.execute('SELECT id, kind FROM locations')}
+    booked_on, station_cranes = booking_check(db), cranes(db)
+    weights = {row['block']: row for row in db.execute('SELECT block, weight_t FROM block_details')}
+
+    def check(block, plan):
+        if not plan:
+            return []
+        out = []
+        if kinds.get(plan['destination']) == '도크' and not booked_on(plan['destination'], block['hull'], plan['forecast']):
+            out.append('도크 점유 예약 없음')
+        available, weight = station_cranes.get(plan['destination'], []), weights.get(block['id'])
+        if not available:
+            out.append('탑재 크레인 미배정')
+        elif weight and available[-1][0] < weight['weight_t']:
+            out.append(f'크레인 용량 부족 ({weight["weight_t"]}t > {available[-1][0]}t)')
+        return out
+    return check
+
+
+blockers.prepare = prepare_blockers
+
+
 def erection_schedule(db):
     # Every lookup is read once up front: one query per block cost ~1,500 round trips, 43 s against a remote DB.
     closed = holidays(db)
-    erected, booked_on = erected_days(db), booking_check(db)
+    erected, booked_on = production.erected_days(db), booking_check(db)
     plans = {row['block']: dict(row) for row in db.execute('''SELECT p.*, b.hull, d.weight_t, l.kind
         FROM erection_plans p JOIN blocks b ON b.id=p.block JOIN locations l ON l.id=p.destination
         LEFT JOIN block_details d ON d.block=p.block''')}

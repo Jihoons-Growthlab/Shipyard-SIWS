@@ -85,7 +85,7 @@ class Svg:
 
 def architecture():
     s = Svg(980, 600, "SIWS 시스템 구성",
-            "브라우저는 포털 하나로 들어오고, 포털이 ERP와 도우미를 중계한다. 앱은 개발 Mac에서, PostgreSQL·Redis·InfluxDB·Ollama는 Tailscale로 연결된 Windows 서버에서 실행한다.")
+            "브라우저는 포털 하나로 들어오고, 포털이 ERP와 도우미를 중계한다. 앱과 Redis는 개발 Mac에서, PostgreSQL·InfluxDB·Ollama는 Tailscale로 연결된 Windows 서버에서 실행한다.")
     s.heading("SIWS 시스템 구성", "앱은 개발 Mac에서, 데이터와 AI 추론은 Windows 서버에서 실행합니다. 두 기기는 Tailscale 사설망으로 연결됩니다.")
     s.zone(20, 92, 214, 488, "접속", C["net"])
     s.zone(254, 92, 384, 488, "개발 Mac · 앱과 화면", C["mac"], "코드 수정·실행")
@@ -97,14 +97,15 @@ def architecture():
     s.text(127, 506, "Portal 8080 하나로", 12.5, 700, C["net"], "middle")
 
     s.card(274, 130, 344, 92, "Portal", ["화면 · ERP/도우미 프록시 · WebGL 제공", "장비 모의 계측 수집기"], C["portal"], "8080")
-    s.card(274, 240, 344, 92, "생산관리 ERP", ["업무 API · 그룹/메뉴 권한 · 계획 계산", "Python 표준 HTTP · 외부 의존성 2개"], C["erp"], "8001")
+    s.card(274, 240, 344, 92, "생산관리 ERP", ["업무 API · 그룹/메뉴 권한 · 계획 계산", "DB 연결 풀 · 세션·캐시는 로컬 Redis"], C["erp"], "8001")
     s.card(274, 350, 344, 92, "조선소 도우미", ["FastAPI · FastMCP 조회 도구", "포털이 질문 전달 · 사용자 권한으로 조회"], C["ai"], "8787")
     s.card(274, 460, 344, 92, "Unity 디지털 트윈", ["WebGL은 포털 /twin/ · macOS 앱", "ERP 계획으로 야드·탑재 재생"], C["twin"], "Unity 6")
 
-    s.card(690, 130, 254, 92, "InfluxDB 2.7", ["장비 계측 시계열 · 7일 보관"], C["data"], "8086")
+    s.card(690, 130, 254, 92, "InfluxDB 2.7", ["실시간 설비 데이터 (모의 센서)"], C["data"], "8086")
     s.card(690, 240, 254, 92, "PostgreSQL 17", ["업무 원본 · 102개 테이블"], C["data"], "55432")
-    s.card(690, 350, 254, 92, "Redis 8", ["로그인 세션 · 캐시"], C["data"], "56379")
-    s.card(690, 460, 254, 92, "Ollama · qwen3:4b", ["CUDA · 256토큰 생성 초당 33토큰"], C["ai"], "11434")
+    s.card(690, 350, 254, 92, "Ollama · qwen3:4b", ["CUDA · 256토큰 생성 초당 33토큰"], C["ai"], "11434")
+    s.text(817, 494, "Redis(세션·캐시)는 요청마다 오가므로", 12, 500, SUB, "middle")
+    s.text(817, 514, "앱과 같은 Mac에 둡니다", 12, 700, C["data"], "middle")
 
     for y in (176, 286, 396):
         s.arrow([(220, y), (246, y), (246, 176), (272, 176)] if y != 176 else [(220, 176), (272, 176)], C["net"])
@@ -114,8 +115,7 @@ def architecture():
     s.text(456, 455, "ERP API (포털 경유)", 11, 500, C["twin"])
     s.arrow([(618, 176), (688, 176)], C["data"], "HTTP")
     s.arrow([(618, 286), (688, 286)], C["data"], "SQL")
-    s.arrow([(618, 306), (652, 306), (652, 396), (688, 396)], C["data"], "세션", at=0.5, lx=0)
-    s.arrow([(618, 420), (664, 420), (664, 506), (688, 506)], C["ai"], "추론", at=0.5, lx=0)
+    s.arrow([(618, 396), (688, 396)], C["ai"], "추론")
     s.parts.append(f'<rect x="642" y="100" width="26" height="472" rx="8" fill="{C["win"]}" fill-opacity="0.07"/>')
     s.parts.append(f'<text x="655" y="231" font-size="12" font-weight="700" fill="{C["win"]}" text-anchor="middle" '
                    f'transform="rotate(-90 655 231)">Tailscale</text>')
@@ -156,18 +156,18 @@ def erp_to_twin():
 
 def data_stores():
     s = Svg(980, 400, "데이터 목적별 저장소",
-            "업무 원본은 PostgreSQL, 세션과 캐시는 Redis, 장비 계측은 InfluxDB, 자연어 응답은 로컬 Ollama가 맡는다. 쓰기는 ERP만 PostgreSQL에 한다.")
-    s.heading("데이터 성격에 맞춘 저장소 분리", "모두 PostgreSQL에 넣지 않고, 읽기·쓰기 패턴과 보관 기간이 다른 데이터를 나눴습니다.")
+            "업무 원본은 PostgreSQL, 세션과 캐시는 Redis, 실시간 설비 데이터는 InfluxDB, 자연어 응답은 로컬 Ollama가 맡는다. 쓰기는 ERP만 PostgreSQL에 한다.")
+    s.heading("데이터 성격에 맞춘 저장소 분리", "업무 원본, 세션, 실시간 설비 상태, 자연어 응답을 역할과 읽기·쓰기 패턴에 맞는 저장소에 나눴습니다.")
     cards = [
         ("PostgreSQL 17", "업무 원본", ["호선·블록·BOM·작업지시", "관계·제약·트랜잭션이 필요", "ERP만 쓰고 나머지는 API로"], C["data"]),
         ("Redis 8", "세션·캐시", ["로그인 토큰과 조회 캐시", "만료(TTL)·빠른 조회", "잃어도 재로그인으로 복구"], C["data"]),
-        ("InfluxDB 2.7", "장비 시계열", ["크레인·중장비·차량 계측", "1초 간격 쓰기 · 7일 보관", "기간 집계·최근값 조회"], C["data"]),
+        ("InfluxDB 2.7", "설비 상태", ["트윈의 실시간 설비 데이터 층", "위치·하중·훅·선회 1초 간격", "최신값·최근 10분 추이 조회"], C["data"]),
         ("Ollama", "로컬 LLM", ["qwen3:4b · GPU 추론", "자체 호스팅 추론", "질문·대화·조회 결과 처리"], C["ai"]),
     ]
     for i, (t, tag, lines, color) in enumerate(cards):
         s.card(28 + i * 236, 100, 218, 140, t, lines, color, tag)
-    s.card(28, 264, 924, 108, "업무 원본과 장비 이력의 조회 경로",
-           ["포털·트윈·도우미는 ERP API로 업무를 조회합니다. 포털의 장비 이력은 InfluxDB에서 읽습니다.",
+    s.card(28, 264, 924, 108, "업무 원본과 설비 상태의 조회 경로",
+           ["포털·트윈·도우미는 ERP API로 업무를 조회합니다. 포털의 설비 상태는 InfluxDB에서 읽습니다.",
             "트윈은 ERP에 연결할 수 없을 때 빌드에 포함한 스냅샷(JSON)으로 실행합니다.",
             "테스트는 임시 SQLite와 메모리 캐시로 돌려 실제 DB를 건드리지 않습니다 (tools/verify erp)."], C["erp"])
     s.save("data-stores.svg")
@@ -182,8 +182,8 @@ def server_split():
     s.card(46, 230, 294, 86, "여유 공간 31GB", ["228GB 중 · 빌드 산출물 누적", "개발 앱과 DB가 같은 기기에서 실행"], C["net"])
     s.arrow([(366, 214), (404, 214)], C["win"])
     s.zone(412, 96, 540, 236, "이후 · 역할 분리", C["win"])
-    s.card(430, 132, 248, 86, "Mac · 개발", ["ERP · Portal · 도우미 · Unity", "코드 수정과 실행"], C["mac"])
-    s.card(690, 132, 246, 86, "Windows · 데이터·추론", ["PostgreSQL · Redis · InfluxDB", "Ollama (GTX 1060 CUDA)"], C["win"])
+    s.card(430, 132, 248, 86, "Mac · 개발", ["ERP · Portal · 도우미 · Unity", "Redis(세션·캐시) · 코드 수정"], C["mac"])
+    s.card(690, 132, 246, 86, "Windows · 데이터·추론", ["PostgreSQL · InfluxDB", "Ollama (GTX 1060 CUDA)"], C["win"])
     s.card(430, 230, 506, 86, "여유 공간 31GB → 53GB (+22GB)",
            ["안 쓰는 Unity 에디터 17GB · 데모 빌드 5.7GB 정리",
             "Docker 이미지·캐시·모델 19GB 정리 시 약 72GB (예정)"], C["ai"])

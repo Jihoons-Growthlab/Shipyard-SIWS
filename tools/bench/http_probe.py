@@ -14,7 +14,8 @@ import time
 import urllib.request
 
 ERP_APIS = ["hull_overview", "orders", "moves", "requirements", "ncrs", "punch_items", "outfit_works",
-            "ebom_revisions", "mbom_revisions", "bom_adjustments", "drawing_revisions", "erection_schedule"]
+            "ebom_revisions", "mbom_revisions", "bom_adjustments", "drawing_revisions", "erection_schedule",
+            "block_readiness", "outfit_conditions", "outfit_orders"]
 QUESTIONS = ["SN2046 호선 진행 상황 알려줘", "이번 주 탑재 계획과 합격 실적 알려줘", "오늘 도크 예약과 안벽 선석 배정 알려줘"]
 
 

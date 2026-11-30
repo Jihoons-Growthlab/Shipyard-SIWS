@@ -111,12 +111,14 @@ git push -u origin integration/monorepo
 
 ## 데이터·추론 서버 분리
 
-개발 Mac의 디스크를 아끼려고 상태를 가진 서비스(PostgreSQL·Redis·InfluxDB·Ollama)를 다른 PC에 둔다. 코드를 자주 고치는 ERP·Portal·챗봇·Unity는 Mac에 남긴다. 두 기기는 Tailscale로 연결하고, 서버 PC의 포트는 Tailscale 주소에서만 연다.
+개발 Mac의 디스크를 아끼려고 데이터를 쌓는 서비스(PostgreSQL·InfluxDB)와 모델 추론(Ollama)을 다른 PC에 둔다. 코드를 자주 고치는 ERP·Portal·챗봇·Unity와, 요청마다 여러 번 오가는 세션·캐시(Redis)는 Mac에 둔다. 두 기기는 Tailscale로 연결하고, 서버 PC의 포트는 Tailscale 주소에서만 연다.
 
 | 위치 | 실행하는 것 |
 | --- | --- |
-| 개발 Mac | ERP 8001, Portal 8080, 챗봇 8787, Unity |
-| 서버 PC (Windows, Docker Desktop + WSL2) | PostgreSQL 55432, Redis 56379, InfluxDB 8086, Ollama 11434 |
+| 개발 Mac | ERP 8001, Portal 8080, 챗봇 8787, Unity, Redis 56379 (`tools/dev redis`, Homebrew) |
+| 서버 PC (Windows, Docker Desktop + WSL2) | PostgreSQL 55432, InfluxDB 8086, Ollama 11434 |
+
+Redis를 서버 PC에 두면 캐시된 요청도 세션 확인·캐시 조회로 원격을 약 5번 오가 요청당 약 120ms가 더 든다. Mac에 두면 이 왕복이 0.1ms대가 된다. Redis는 메모리에만 두므로(`--save ''`) 다시 켜면 재로그인한다. Mac Docker의 `tools/dev db-up`도 같은 56379 포트를 쓰므로 둘을 함께 켜지 않는다. ERP는 PostgreSQL 연결을 풀(`psycopg-pool`, 기본 8개, `SHIPYARD_DB_POOL_SIZE`)로 재사용한다. 원격 서버에 새 연결을 여는 데 약 165ms가 들기 때문이다. 측정은 [성능 측정](benchmarks.md)에 있다.
 
 ### 주소 설정
 
@@ -124,7 +126,7 @@ Mac 쪽은 설정하지 않으면 지금처럼 `127.0.0.1`을 쓴다. 서버 PC�
 
 | 파일 | 설정 | 읽는 곳 |
 | --- | --- | --- |
-| `apps/erp/.env` | `SHIPYARD_DB_HOST`, `SHIPYARD_REDIS_HOST` (포트를 바꿨다면 `SHIPYARD_DB_PORT`, `SHIPYARD_REDIS_PORT`도) | `apps/erp/shipyard-postgres` |
+| `apps/erp/.env` | `SHIPYARD_DB_HOST` (Redis는 Mac에 두므로 `SHIPYARD_REDIS_HOST`는 비우거나 `127.0.0.1`. 포트를 바꿨다면 `SHIPYARD_DB_PORT`, `SHIPYARD_REDIS_PORT`도) | `apps/erp/shipyard-postgres`. 명령 앞에 준 값이 `.env`보다 우선한다 |
 | `apps/portal/.env` | `SIWS_INFLUX_URL=http://<서버 Tailscale IP>:8086` | `apps/portal/equipment_feed.py` |
 | 실행 환경변수 | `SIWS_ASSISTANT_OLLAMA=http://<서버 Tailscale IP>:11434` | `apps/assistant/server.py` (`tools/dev assistant`는 `.env`를 읽지 않는다) |
 

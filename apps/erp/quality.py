@@ -116,6 +116,31 @@ def blockers(db, block, plan):
     return out
 
 
+def prepare_blockers(db):
+    """blockers() for many blocks: open NCRs and each inspection point's latest record are read once."""
+    ncrs = {row[0]: row[1] for row in db.execute('''SELECT block, COUNT(*) FROM ncrs
+        WHERE block IS NOT NULL AND closed_day IS NULL GROUP BY block''')}
+    latest_by_point = {}
+    for row in db.execute('SELECT point, inspection FROM inspection_records ORDER BY point, recorded_at DESC, id DESC'):
+        latest_by_point.setdefault(row['point'], row)
+    points = {}
+    for row in db.execute('SELECT id, block FROM inspection_points WHERE block IS NOT NULL'):
+        last = latest_by_point.get(row['id'])
+        points[row['block']] = points.get(row['block'], 0) + (not last or last['inspection'] != '합격')
+
+    def check(block, plan):
+        out = []
+        if ncrs.get(block['id']):
+            out.append(f'미결 NCR {ncrs[block["id"]]}건')
+        if points.get(block['id']):
+            out.append(f'ITP 검사 미합격 {points[block["id"]]}건')
+        return out
+    return check
+
+
+blockers.prepare = prepare_blockers
+
+
 def milestone_gate(db, hull, milestone, require):
     if milestone == '인도':
         ncr = db.execute('SELECT COUNT(*) FROM ncrs WHERE hull=? AND closed_day IS NULL', (hull,)).fetchone()[0]
