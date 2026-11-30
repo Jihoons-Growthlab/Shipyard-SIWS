@@ -11,7 +11,7 @@
 | 데이터·추론 서버 분리 | Mac 디스크가 31GB 남아 PostgreSQL·Redis·InfluxDB·Ollama를 Windows 노트북(GTX 1060)으로 옮겼습니다. 두 기기는 Tailscale로 연결하고 서비스 포트는 tailnet 주소에만 엽니다. ERP·Portal의 DB·InfluxDB 주소를 환경변수(`SHIPYARD_DB_HOST`, `SHIPYARD_REDIS_HOST`, `SIWS_INFLUX_URL`)로 바꿨고, 설정하지 않으면 기존 로컬 주소를 씁니다. 이전 직후 Mac과 Windows의 테이블별 행 수 해시가 일치함을 확인했습니다. 절차는 [개발 가이드](development.md#데이터추론-서버-분리)에 있습니다. |
 | 디스크 정리 | 프로젝트가 쓰지 않는 Unity 에디터(17GB)와 데모 빌드(5.7GB)를 지워 여유 공간이 31GB에서 53GB가 됐습니다. Mac Docker 이미지·모델 정리는 서버 안정 확인 뒤 진행합니다. |
 | Ollama GPU 전환 | 드라이버 527.56에서는 CUDA 탐색이 실패해 Vulkan으로 돌았습니다. 582.78로 올린 뒤 CUDA(compute 6.1)로 전체 레이어가 GPU에 올라가고, Mac에서 원격 호출 시 초당 약 39토큰을 냅니다. |
-| 발견한 지연 | DB 왕복이 약 28ms가 되면서 `/api/erection_schedule`이 8.4초 걸렸습니다. 블록마다 탑재 실적·도크 예약을 따로 조회하는 구조(N+1)라 로컬 DB에서는 드러나지 않았습니다. 일괄 조회로 바꾸는 개선이 남아 있습니다. |
+| 성능 측정 | `tools/bench/`로 같은 데이터의 로컬·원격 DB를 비교했습니다. DB 왕복 p50은 0.17ms → 20ms, 탑재 일정 API 첫 호출은 0.55초 → 43.6초(SQL 1,520번, N+1), 캐시된 API도 요청당 약 120ms가 늘었습니다. 모델 생성 속도는 GTX 1060과 M4가 같았습니다(33 토큰/초). 처음 기록한 28ms·8.4초·39토큰은 표본이 작아 [성능 측정](benchmarks.md)으로 바로잡았습니다. |
 | README·시연 GIF | README를 구조·선택 이유·개선 과정 중심으로 다시 쓰고, 앱별 상세 페이지와 GIF 12개를 Windows 서버 데이터로 새로 녹화했습니다. 구조 그림은 `tools/readme_diagrams.py`로 생성합니다. |
 
 ## 2026-11-28
