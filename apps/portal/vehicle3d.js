@@ -20,9 +20,13 @@ const PAINT = {
   siren_r: {color: 0xff3b30, roughness: .3, emissive: 0xff2010, emissiveIntensity: .7},
   siren_b: {color: 0x2f7bff, roughness: .3, emissive: 0x1050ff, emissiveIntensity: .7},
   block: {color: 0x8796a3, roughness: .65, metalness: .35},
+  tint: {color: 0x1c2b38, roughness: .08, metalness: .55},
+  lamp: {color: 0xfdfbf0, roughness: .2, emissive: 0xfff6d8, emissiveIntensity: .8},
 };
 const materials = {};
-const paint = name => materials[name] ||= new THREE.MeshStandardMaterial(PAINT[name]);
+// A name from PAINT, or a '#rrggbb' livery colour (route colour of a shuttle bus).
+const paint = name => materials[name] ||= new THREE.MeshStandardMaterial(
+  PAINT[name] || {color: new THREE.Color(name), roughness: .4, metalness: .2});
 
 function part(group, geometry, material, x = 0, y = 0, z = 0, rotation = null) {
   const mesh = new THREE.Mesh(geometry, paint(material));
@@ -156,6 +160,44 @@ function truck() {
   return g;
 }
 
+// Yard shuttle bus along x (front +x), doors on the +z side. Electric buses carry the battery pack on the roof;
+// the coach has a third (tag) axle. The livery stripe and destination sign take the route colour.
+function shuttleBus({length, height, electric = false, tag = false, doors = 2, livery = '#1568a5'}) {
+  const g = new THREE.Group();
+  const L = length, W = 2.5, H = height, floor = .38, front = L / 2;
+  box(g, L, H - floor - .25, W, 'white', 0, floor + (H - floor - .25) / 2, 0);        // body
+  box(g, L - .5, .25, W - .3, 'white', 0, H - .12, 0);                                 // rounded roof edge
+  box(g, L + .02, .3, W + .02, 'dark', 0, floor + .15, 0);                             // skirt
+  box(g, L + .04, .2, W + .04, livery, 0, floor + .72, 0);                             // livery stripe
+  box(g, L - 1.9, 1.0, W + .03, 'tint', -.35, H - 1.05, 0);                            // side windows
+  box(g, .05, 1.45, W - .24, 'tint', front + .005, H - 1.2, 0);                        // windscreen
+  box(g, .05, .75, W - .7, 'tint', -front - .005, H - .9, 0);                          // rear window
+  box(g, .07, .28, 1.5, livery, front + .02, H - .3, 0);                               // destination sign
+  box(g, .07, .28, 1.5, 'amber', front + .03, H - .3, 0).scale.set(1, .55, .85);
+  for (const side of [-1, 1]) {
+    box(g, .06, .18, .42, 'lamp', front + .02, floor + .55, side * (W / 2 - .35));     // headlights
+    box(g, .06, .3, .25, 'siren_r', -front - .02, floor + .75, side * (W / 2 - .2));   // tail lights
+    box(g, .35, .35, .06, 'dark', front - .1, H - .8, side * (W / 2 + .2));            // mirrors
+  }
+  box(g, .2, .35, W + .02, 'dark', front + .05, floor + .2, 0);                        // bumpers
+  box(g, .2, .35, W + .02, 'dark', -front - .05, floor + .2, 0);
+  const doorAt = doors > 1 ? [front - 1.25, -.4] : [front - 1.25];
+  for (const x of doorAt) {
+    box(g, 1.15, H - floor - .5, .04, 'tint', x, floor + (H - floor - .5) / 2 + .05, W / 2 + .02);
+    box(g, .04, H - floor - .6, .045, 'steel', x, floor + (H - floor - .5) / 2 + .05, W / 2 + .03);
+  }
+  if (electric) {
+    box(g, L * .5, .32, W - .55, 'white', -L * .08, H + .16, 0);                       // roof battery pack
+    box(g, L * .5 + .04, .06, W - .5, livery, -L * .08, H + .03, 0);
+  } else {
+    post(g, .07, .5, 'dark', -front + .5, H + .1, -W / 2 + .3);                        // exhaust stack
+  }
+  box(g, 1.7, .3, 1.5, 'steel', front - 2.6, H + .15, 0);                              // air conditioner
+  const axles = [front - 2.1, -front + 2.4, ...(tag ? [-front + 3.6] : [])];
+  for (const x of axles) for (const side of [-1, 1]) wheel(g, .5, .3, x, .5, side * (W / 2 - .2));
+  return g;
+}
+
 // Rail-mounted slewing crane. The dock version has a straight lattice jib; the quay
 // version has an articulated outreach link above the hook for work over the berth.
 function jibCrane({quay = false, gauge = 10}) {
@@ -211,6 +253,9 @@ function jibCrane({quay = false, gauge = 10}) {
 
 const BUILDERS = {
   transporter, forklift, pickup, truck,
+  shuttleSmall: ({livery}) => shuttleBus({length: 7, height: 2.9, doors: 1, livery}),
+  shuttleElectric: ({livery}) => shuttleBus({length: 9, height: 3.1, electric: true, livery}),
+  shuttleCoach: ({livery}) => shuttleBus({length: 12, height: 3.4, tag: true, livery}),
   dockJib: ({gauge}) => jibCrane({gauge}),
   quayJib: ({gauge}) => jibCrane({quay: true, gauge}),
   goliath: () => gantry({span: 56, height: 40, twin: true, legs: 'white', girder: 'white', trolley: 'yellow'}),
@@ -337,11 +382,11 @@ export function createVehicleViewer(host) {
   });
 
   return {
-    show({model, loaded = false, gauge}) {
+    show({model, loaded = false, gauge, livery}) {
       const build = BUILDERS[model] || BUILDERS.truck;
       turntable.traverse(item => item.geometry?.dispose());
       turntable.clear();
-      const object = build({loaded, gauge});
+      const object = build({loaded, gauge, livery});
       turntable.add(object);
       const bounds = new THREE.Box3().setFromObject(object);
       const size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());

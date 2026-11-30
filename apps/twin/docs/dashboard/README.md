@@ -2,6 +2,8 @@
 
 Unity 앱은 시작 시 조선소 화면과 왼쪽 아이콘 바만 표시한다. 탑재 패널은 닫힌 상태이고, 패널의 재생 버튼을 눌러야 시뮬레이션이 시작된다(`ShipyardTwinSettings.AutoPlay` 기본값 false). 진입점은 `ShipyardTwinBootstrap`이고, 아이콘 바·패널 열고 닫기·종료·수심도 토글은 `Runtime/Dashboard/DashboardShellView.cs`가 맡는다. 스타일은 `Authoring/Dashboard.uss`, 아이콘은 `Runtime/Dashboard/DashboardIcon.cs`(벡터)다.
 
+수심도를 켜면 바다 위에 커서를 올렸을 때(터치 화면은 탭) 호버 툴팁이 그 지점의 실측 수심을 `수심 · 7.4 m · 실측 격자 보간 · <기준면>`으로 보여 준다. 값은 수심도와 같은 격자 보간값이고, 음수는 `노출 0.2 m`로 표시한다. 육지·안벽·선박이 앞에 있거나, 측량 범위 밖이거나, 도크 안이면 수심을 표시하지 않는다. 이름이 있는 오브젝트가 커서 아래에 있으면 그 이름이 먼저 나온다. 구현은 `DepthMapOverlay.TryDepthAt`과 `HoverTooltipView.PickDepth`다.
+
 | 작업 | 명세 |
 | --- | --- |
 | 화면 오른쪽 위 종료 | [exit.md](exit.md) |

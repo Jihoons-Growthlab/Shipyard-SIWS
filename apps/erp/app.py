@@ -32,6 +32,10 @@ import shipbuilding
 import sys
 import yardplan
 import stockplan
+import shuttle
+import spatial
+import routing
+import shuttle_sim
 from urllib.parse import parse_qs
 
 ROOT = Path(__file__).resolve().parent
@@ -81,7 +85,7 @@ FIELDS.update(procurement.FIELDS)
 SCHEMA += shipbuilding.SCHEMA + planning.SCHEMA + procurement.SCHEMA + traceability.SCHEMA + results.SCHEMA
 READS = shipbuilding.READS | {'inventory_ledger', 'production_results'} | set(procurement.FIELDS) | set(planning.FIELDS) | {'mrp', 'aps'} | {'hulls', 'locations', 'blocks', 'equipment', 'activities', 'plans', 'orders', 'moves', 'telemetry'}
 # Shipyard extensions: assembly stages/man-hours, crane & dock constraints, steel lots, ITP/NCR/punch, roles & audit.
-EXTENSIONS = (production, resources, lots, quality, geometry, yardplan, outfitting, stockplan, bom, auth)
+EXTENSIONS = (production, resources, lots, quality, geometry, yardplan, outfitting, stockplan, bom, shuttle, spatial, auth)
 OPTIONAL = {'block', 'location', 'parent', 'reason', 'predecessor', 'plan_id'}
 ACTION_OPTIONAL = {'results': {'reason', *results.DETAIL_FIELDS}}
 DATE_KEYS = {'baseline', 'forecast', 'start', 'day', 'actual', 'delivery', 'receipt_day', 'need_day', 'earliest',
@@ -483,12 +487,25 @@ def openapi_document():
     return _OPENAPI[0]
 
 
+_ROUTERS = {}
+
+
+def route_engine():
+    """Router over the cached spatial and shuttle documents; rebuilt when either changes (versioned cache)."""
+    spatial_body, shuttle_body = cached_rows('spatial_network')[0], cached_rows('shuttle_network')[0]
+    key = (hash(spatial_body), hash(shuttle_body))
+    if key not in _ROUTERS:
+        _ROUTERS.clear()
+        _ROUTERS[key] = routing.Router(json.loads(spatial_body), json.loads(shuttle_body))
+    return _ROUTERS[key]
+
+
 def user_access(user):
     if LOCAL_NO_LOGIN:
         business_menus = [menu for menu in menus.MENUS if menu != menus.ADMIN_MENU]
         return {
             'menus': {menu: {'read': True, 'write': True} for menu in business_menus},
-            'routes': sorted(set(menus.COMMON).union(*(MENU_ROUTES[menu] for menu in business_menus))),
+            'routes': sorted(set(menus.COMMON).union(menus.SIGNED_IN, *(MENU_ROUTES[menu] for menu in business_menus))),
             'actions': sorted(set().union(*(MENU_ACTIONS[menu] for menu in business_menus))),
         }
     return auth.access(STORE, read_db, user['group_id'], MENU_ROUTES, MENU_ACTIONS)
@@ -528,6 +545,14 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/guide', '/guide/'):
             self.send(200, (ROOT / 'docs' / 'ERP_WORKFLOW.html').read_bytes(), 'text/html')
             return
+        if path == '/design/siws.css':
+            # Shared SIWS design tokens and components (shared/design/siws.css).
+            self.send(200, (ROOT.parent.parent / 'shared' / 'design' / 'siws.css').read_bytes(), 'text/css')
+            return
+        if path == '/design/siws-theme.js':
+            # Shared light/dark theme switch (shared/design/siws-theme.js).
+            self.send(200, (ROOT.parent.parent / 'shared' / 'design' / 'siws-theme.js').read_bytes(), 'application/javascript')
+            return
         brand_assets = {'/brand/hoon-icon.png': ('hoon-icon.png', 'image/png'),
                         '/brand/yard-hero.jpg': ('yard-hero.jpg', 'image/jpeg')}
         if path in brand_assets:
@@ -563,6 +588,30 @@ class Handler(BaseHTTPRequestHandler):
                         for route in ('equipment_specs', 'equipment', 'crane_rails', 'crane_assignments', 'crane_kinematics', 'crane_lifts',
                                       'crane_load_charts')}
                 self.send(200, yardsim.crane_activity(rows, moment))
+                return
+            if table == 'route':
+                # Route finder over the shared spatial data (routing.py); any signed-in user, like spatial_network.
+                require({'spatial_network', 'shuttle_network'}.issubset(granted['routes']), '공간 데이터를 조회할 권한이 필요합니다.')
+                query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+                at = query.get('at')
+                now = datetime.now(yardsim.KST)
+                minutes = routing.parse_time(at) if at else now.hour * 60 + now.minute + now.second / 60
+                self.send(200, route_engine().route(query.get('from', ''), query.get('to', ''), query.get('mode', 'all'), minutes))
+                return
+            if table == 'shuttle_positions':
+                # Every vehicle's simulated state at ?at=HH:MM[:SS] (default now, KST) from the day's trips (shuttle_sim.py).
+                require('shuttle_network' in granted['routes'], '셔틀 노선을 조회할 권한이 필요합니다.')
+                at = parse_qs(parts.query).get('at', [None])[0]
+                if at:
+                    pieces = at.split(':')
+                    require(len(pieces) in (2, 3) and all(p.isdigit() for p in pieces), '시각은 HH:MM 또는 HH:MM:SS로 입력하세요.')
+                    minutes = int(pieces[0]) * 60 + int(pieces[1]) + (int(pieces[2]) / 60 if len(pieces) == 3 else 0)
+                    require(0 <= minutes < 1440, '시각은 00:00~23:59로 입력하세요.')
+                else:
+                    now = datetime.now(yardsim.KST)
+                    minutes = now.hour * 60 + now.minute + now.second / 60
+                fleet = shuttle_sim.Fleet(json.loads(cached_rows('shuttle_network')[0]))
+                self.send(200, {'at': minutes, 'vehicles': fleet.states(minutes)})
                 return
             if table == 'yard_sim':
                 yard_sim_access(granted)
@@ -749,6 +798,7 @@ if __name__ == '__main__':
             storage.begin_write(db)
         geometry.upgrade_location_footprints(db)
         geometry.upgrade_crane_kinematics(db)
+        shuttle.upgrade(db)
         traceability.upgrade(db, insert, now())
         results.upgrade(db, insert)
         auth.ensure_groups(db, insert)

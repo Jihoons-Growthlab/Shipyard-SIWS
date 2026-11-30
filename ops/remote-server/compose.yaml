@@ -1,0 +1,61 @@
+# 데이터 서버 PC용 PostgreSQL·Redis·InfluxDB. docs/development.md의 "데이터·추론 서버 분리" 참고.
+# 같은 폴더의 .env에 SIWS_SERVER_BIND(서버 PC의 Tailscale IPv4)와 Mac .env와 같은 비밀번호 4개를 둔다.
+# 실행: docker compose -p siws-server up -d --wait
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: shipyard
+      POSTGRES_USER: shipyard
+      POSTGRES_PASSWORD: ${SHIPYARD_DB_PASSWORD:?Set SHIPYARD_DB_PASSWORD in .env}
+    ports:
+      - "${SIWS_SERVER_BIND:?Set SIWS_SERVER_BIND to the Tailscale IPv4}:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipyard -d shipyard"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:8.10.3-alpine
+    environment:
+      REDIS_PASSWORD: ${SHIPYARD_REDIS_PASSWORD:?Set SHIPYARD_REDIS_PASSWORD in .env}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru"]
+    ports:
+      - "${SIWS_SERVER_BIND:?}:56379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  influxdb:
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: siws
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${SIWS_INFLUX_PASSWORD:?Set SIWS_INFLUX_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${SIWS_INFLUX_TOKEN:?Set SIWS_INFLUX_TOKEN}
+      DOCKER_INFLUXDB_INIT_ORG: siws
+      DOCKER_INFLUXDB_INIT_BUCKET: equipment
+      DOCKER_INFLUXDB_INIT_RETENTION: 168h
+    ports:
+      - "${SIWS_SERVER_BIND:?}:8086:8086"
+    volumes:
+      - influx-data:/var/lib/influxdb2
+      - influx-config:/etc/influxdb2
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:
+  redis-data:
+  influx-data:
+  influx-config:

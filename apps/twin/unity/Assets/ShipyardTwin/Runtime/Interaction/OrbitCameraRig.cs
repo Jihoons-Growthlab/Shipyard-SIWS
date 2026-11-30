@@ -60,8 +60,9 @@ namespace ShipyardTwin
         private WalkWorkerView _worker;
         private readonly WalkFootsteps _footsteps = new WalkFootsteps();
         private WalkAvatar _avatar;
-        private string _avatarToken;
         private float _avatarYaw, _walkCameraDistance, _walkCameraGoal = WalkCameraDefault;
+        // Follow camera framing of the shown preset (aim height, distance factor, aim behind the root), eased on a switch.
+        private float _walkAimHeight = WalkTargetHeight, _walkCameraScale = 1f, _walkAimBack;
         private Vector2 _walkInput;
         private int _lookTouchId = -1;
         private bool _mouseLooking;
@@ -89,29 +90,44 @@ namespace ShipyardTwin
 
         public string View { get; private set; } = "overview";
         public bool IsWalking { get; private set; }
-        public bool CanChooseWalkAvatar { get; private set; }
+        /// <summary>The preset menu is offered to everyone while walking (display only, not tied to the ERP account).</summary>
+        public bool CanChooseWalkAvatar => IsWalking;
         public WalkAvatar CurrentWalkAvatar => _avatar;
-        public WalkPace Pace { get; private set; } = WalkPace.Normal;
-        public float PaceMetersPerSecond => WalkGait.Speed(Pace);
+        /// <summary>Walking speed with the keys (no pace choice: Shift sprints, a full joystick push runs).</summary>
+        public float WalkMetersPerSecond => WalkGait.WalkSpeed;
         public WalkHazardMonitor WalkHazards { get; } = new WalkHazardMonitor();
 
-        /// <summary>Chooses the base pace for keyboard and touch movement.</summary>
-        public void SetWalkPace(WalkPace pace) =>
-            Pace = pace is WalkPace.Slow or WalkPace.Fast ? pace : WalkPace.Normal;
 
+        /// <summary>
+        /// Chooses the walk preset (사원 / 관리자 / 임원). While walking the walker keeps its position and heading; the
+        /// collision body, speed cap and camera framing follow the preset (the camera eases to its new distance).
+        /// </summary>
         public bool SetWalkAvatar(WalkAvatar avatar)
         {
-            if (!IsWalking || !CanChooseWalkAvatar || !Enum.IsDefined(typeof(WalkAvatar), avatar)) return false;
-            UpdateWalkAvatar(avatar);
+            if (!Enum.IsDefined(typeof(WalkAvatar), avatar)) return false;
+            if (_avatar == avatar) return true;
+            _avatar = avatar;
+            var spec = WalkPresetSpec.For(avatar);
+            _walking.SetBody(spec.BodyRadius, spec.BodyTail);
+            if (IsWalking && _worker != null)
+            {
+                _worker.Show(avatar);
+                _worker.Update(_walking.Feet, _avatarYaw, 0f);
+            }
             return true;
         }
+
+        /// <summary>Where the next walk starts (yard point chosen by <see cref="WalkStartPicker"/>); used once, then cleared.</summary>
+        public Vector3? WalkStart { get; set; }
 
         /// <summary>Enters ground-level exploration, or restores the orbit pose saved on entry.</summary>
         public bool SetWalking(bool enabled)
         {
             if (_camera == null || _worker == null) return false;
             if (enabled == IsWalking) return true;
-            if (enabled && !_walking.TryBegin(_pivot, _dockCentre, _yaw)) return false;
+            var start = WalkStart ?? _pivot;
+            WalkStart = null;
+            if (enabled && !_walking.TryBegin(start, _dockCentre, _yaw)) return false;
 
             IsWalking = enabled;
             ResetWalkInput();
@@ -122,14 +138,18 @@ namespace ShipyardTwin
             {
                 _gait.Reset();
                 _avatarYaw = _walking.Yaw;
-                _walkCameraDistance = _walkCameraGoal;
+                var spec = WalkPresetSpec.For(_avatar);
+                _walking.SetBody(spec.BodyRadius, spec.BodyTail);
+                _walkAimHeight = spec.CameraHeight;
+                _walkCameraScale = spec.CameraScale;
+                _walkAimBack = spec.CameraBack;
+                _walkCameraDistance = _walkCameraGoal * _walkCameraScale;
                 _orbitNearClip = _camera.nearClipPlane;
                 _camera.nearClipPlane = WalkNearClip;
                 _camera.ResetProjectionMatrix();
                 PlaceWalkCamera(0f);
-                RefreshWalkAvatar();
                 _worker.Show(_avatar);
-                _worker.Update(_walking.Feet, _avatarYaw, _gait.Phase, _gait.Weight);
+                _worker.Update(_walking.Feet, _avatarYaw, 0f);
                 UpdateWalkHazards();
             }
             else
@@ -141,41 +161,6 @@ namespace ShipyardTwin
                 Place();
             }
             return true;
-        }
-
-        private void RefreshWalkAvatar()
-        {
-            var token = YardDataSource.Token;
-            if (token == _avatarToken) return;
-            _avatarToken = token;
-            CanChooseWalkAvatar = false;
-            _avatar = WalkAvatar.Worker;
-            if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(YardDataSource.ErpUrl)) return;
-            StartCoroutine(WalkAvatarRoles.Resolve(YardDataSource.ErpUrl, token, groupId =>
-            {
-                if (_avatarToken != token) return;
-                if (string.IsNullOrEmpty(groupId))
-                {
-                    _avatarToken = null;
-                    return;
-                }
-                ApplyWalkAccount(groupId);
-            }));
-        }
-
-        internal void ApplyWalkAccount(string groupId)
-        {
-            CanChooseWalkAvatar = WalkAvatarRoles.CanChoose(groupId);
-            UpdateWalkAvatar(WalkAvatarRoles.ForGroup(groupId));
-        }
-
-        private void UpdateWalkAvatar(WalkAvatar avatar)
-        {
-            if (_avatar == avatar) return;
-            _avatar = avatar;
-            if (!IsWalking) return;
-            _worker.Show(avatar);
-            _worker.Update(_walking.Feet, _avatarYaw, _gait.Phase, _gait.Weight);
         }
 
         /// <summary>Left/right and backward/forward from the touch movement control.</summary>
@@ -344,24 +329,49 @@ namespace ShipyardTwin
             var movement = Vector2.ClampMagnitude(keyboard + _walkInput, 1f);
             var sprint = keyboard.sqrMagnitude > 0f && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
             var seconds = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            var spec = WalkPresetSpec.For(_avatar);
+            float speed;
+            if (keyboard.sqrMagnitude > 0f) speed = sprint ? WalkGait.SprintSpeed : WalkGait.WalkSpeed;
+            else
+            {
+                // Touch joystick: how far it is pushed sets walk .. run; the direction alone steers.
+                speed = WalkGait.StickSpeed(_walkInput.magnitude);
+                if (movement.sqrMagnitude > 1e-6f) movement.Normalize();
+            }
+            speed = Mathf.Min(speed, spec.MaxSpeed);
+            if (spec.Steered && movement.sqrMagnitude > 1e-6f)
+            {
+                // Vehicle-like presets (rider, cart) turn towards the input and move along their own heading, slowing
+                // down for a sharp turn, instead of sliding sideways.
+                var wanted = _walking.Yaw + Mathf.Atan2(movement.x, movement.y) * Mathf.Rad2Deg;
+                _avatarYaw = Mathf.MoveTowardsAngle(_avatarYaw, wanted, spec.TurnRateAt(_worker.Motion.Speed) * seconds);
+                var along = Mathf.Clamp01(0.2f + 0.8f * Mathf.Cos(Mathf.DeltaAngle(_avatarYaw, wanted) * Mathf.Deg2Rad));
+                var relative = (_avatarYaw - _walking.Yaw) * Mathf.Deg2Rad;
+                movement = new Vector2(Mathf.Sin(relative), Mathf.Cos(relative)) * (movement.magnitude * along);
+            }
             var before = _walking.Feet;
-            var distance = _walking.Move(movement, sprint ? WalkGait.SprintSpeed : PaceMetersPerSecond, seconds);
+            var distance = _walking.Move(movement, speed, seconds, _avatarYaw);
             var travelled = _walking.Feet - before;
-            if (distance > 1e-5f)
+            if (!spec.Steered && distance > 1e-5f)
                 _avatarYaw = Mathf.MoveTowardsAngle(_avatarYaw, Mathf.Atan2(travelled.x, travelled.z) * Mathf.Rad2Deg,
-                    720f * seconds);
+                    spec.TurnRate * seconds);
             var footContact = _gait.Advance(distance, seconds);
             PlaceWalkCamera(seconds);
-            _worker.Update(_walking.Feet, _avatarYaw, _gait.Phase, _gait.Weight);
+            _worker.Update(_walking.Feet, _avatarYaw, seconds);
             if (footContact) _footsteps.Play(_camera.transform, _gait.Weight);
         }
 
         private void PlaceWalkCamera(float seconds)
         {
+            var spec = WalkPresetSpec.For(_avatar);
+            var ease = 1f - Mathf.Exp(-3.5f * seconds);
+            _walkAimHeight = Mathf.Lerp(_walkAimHeight, spec.CameraHeight, ease);
+            _walkCameraScale = Mathf.Lerp(_walkCameraScale, spec.CameraScale, ease);
+            _walkAimBack = Mathf.Lerp(_walkAimBack, spec.CameraBack, ease);
             var rotation = Quaternion.Euler(_walking.Pitch, _walking.Yaw, 0f);
-            var pivot = _walking.Feet + Vector3.up * WalkTargetHeight;
+            var pivot = _walking.Feet + Vector3.up * _walkAimHeight + Quaternion.Euler(0f, _avatarYaw, 0f) * Vector3.back * _walkAimBack;
             var back = rotation * Vector3.back;
-            var distance = _walkCameraGoal;
+            var distance = _walkCameraGoal * _walkCameraScale;
             if (Physics.SphereCast(pivot, WalkCameraRadius, back, out var hit, distance,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 distance = Mathf.Max(0.15f, hit.distance - 0.08f);
@@ -626,6 +636,18 @@ namespace ShipyardTwin
             var halfFov = _camera.fieldOfView * Mathf.Deg2Rad * 0.5f;
             _distanceGoal = Mathf.Clamp(bounds.extents.magnitude / Mathf.Sin(halfFov) * 1.15f, MinDistance, MaxDistance);
             return true;
+        }
+
+        /// <summary>Sets the orbit goals directly, eased like any other move (route finder map view and its way back).</summary>
+        public void SetGoals(Vector3 pivot, float yaw, float pitch, float distance)
+        {
+            if (IsWalking) SetWalking(false);
+            _follow = false;
+            _pivotGoal = pivot;
+            ClampPivot();
+            _yawGoal = yaw;
+            _pitchGoal = Mathf.Clamp(pitch, MinPitch, MaxPitch);
+            _distanceGoal = Mathf.Clamp(distance, MinDistance, MaxDistance);
         }
 
         /// <summary>

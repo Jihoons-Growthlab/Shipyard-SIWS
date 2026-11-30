@@ -675,6 +675,23 @@ namespace ShipyardTwin
 
         private static ObjectDetail Prop(DetailTarget t)
         {
+            if (t.Kind == "셔틀 버스")
+            {
+                // Simulated ERP shuttle (YardTrafficView): position from the ERP trips at the yard simulation time.
+                var bus = new ObjectDetail { Kind = t.Kind, Title = t.Title, Subtitle = t.Detail, Status = "운행 시뮬레이션", StatusLevel = StatusLevel.Info };
+                bus.Fact("데이터", "ERP 셔틀 차량·차량 운행 계획(가정 포함)").Fact("위치", "운행 계획에서 계산한 시뮬레이션 위치(관측값 아님)");
+                return bus;
+            }
+
+            if (t.Kind == "셔틀 정류장")
+            {
+                // ERP shuttle stop (YardSpatialView): registered data, not background scenery.
+                var stop = new ObjectDetail { Kind = t.Kind, Title = t.Title, Subtitle = t.Detail, Status = "ERP 정류장", StatusLevel = StatusLevel.Normal };
+                stop.Fact("구분", "야드 셔틀 정류장").Fact("데이터", "ERP 관리 › 야드 셔틀 · 도로망·공간");
+                stop.Section("길찾기", "왼쪽 아이콘 바의 길찾기에서 이 정류장을 출발지나 도착지로 고르거나, '지도' 버튼을 누른 뒤 정류장을 클릭하세요.");
+                return stop;
+            }
+
             var d = new ObjectDetail { Kind = t.Kind ?? "배경", Title = t.Title, Subtitle = t.Detail, Status = "배경 요소", StatusLevel = StatusLevel.Offline };
             d.Fact("구분", t.Kind).Fact("데이터", "ERP에 등록되지 않은 배경 " + (t.Kind == "시설" ? "건물" : "장비") + "입니다");
             d.Section("운영 정보", "야드 분위기를 위한 배경 모델이라 계획·실적이 없습니다. 실제 장비는 ERP 장비 정보로 등록하면 크레인·운반 장비처럼 일정과 그래프가 표시됩니다.");

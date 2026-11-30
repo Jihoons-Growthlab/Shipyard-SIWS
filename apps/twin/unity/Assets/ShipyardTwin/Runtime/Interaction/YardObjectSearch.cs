@@ -82,6 +82,35 @@ namespace ShipyardTwin
             }
         }
 
+        /// <summary>
+        /// Every object of one category (the assistant's asset browser): on screen first, then by kind and title.
+        /// Same sources as <see cref="Find"/> (scene targets and plan records); props are never listed.
+        /// </summary>
+        public static IReadOnlyList<YardSearchResult> List(YardModel model, TargetCategory category, int limit = 80)
+        {
+            if (category == TargetCategory.None || category == TargetCategory.Prop || limit <= 0) return Array.Empty<YardSearchResult>();
+            var items = new List<YardSearchResult>();
+            var keys = new HashSet<(TargetCategory, string)>();
+            foreach (var target in HoverTarget.ActiveTargets)
+            {
+                if (target == null || target.IsOccluder || target.ExcludeFromSearch || target.Category != category ||
+                    string.IsNullOrEmpty(target.Id) || !keys.Add((target.Category, target.Id))) continue;
+                items.Add(new YardSearchResult(target.Category, target.Id, target.Title, target.Kind, target.Detail, target));
+            }
+            if (model != null) AddPlan(model, keys, items);
+
+            var renderers = new List<MeshRenderer>();
+            return items.Where(item => item.Category == category)
+                .Select(item => new YardSearchResult(item.Category, item.Id, item.Title, item.Kind, item.Subtitle, item.Target,
+                    TryBounds(item.Target, renderers, out _)))
+                .OrderBy(item => item.IsAvailable ? 0 : 1)
+                .ThenBy(item => item.Kind ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                .Take(limit)
+                .ToArray();
+        }
+
         /// <summary>Rechecks visibility and the ID before moving the camera, since replay continues as the list is open.</summary>
         public static bool Open(YardSearchResult result)
         {

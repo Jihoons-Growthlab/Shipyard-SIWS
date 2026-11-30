@@ -11,7 +11,13 @@ Outputs
   Local axes: x = facility/vehicle forward (yard +x for heading 0), y = left, z = up, origin at the base centre;
   written in OBJ axes (x, z, -y) like the block models.
 - data/scenery.json: roads, props and routes in yard metres (x seaward, y along shore, heading in degrees).
+  Roads may run at any heading; a road with "bridge": true is drawn on a deck with parapets and piers where it
+  leaves the paving. "links" lists the yard points where the road network joins two coastal zones (for route finding).
 - With --unity (default) both are copied into unity/.../Resources/ShipyardTwin (Props/<model>.obj.bytes, scenery.json).
+
+The main yard follows generate_yard.FACILITIES. Other coastal zones (the south production lines placed by
+apps/erp/arrange_yard_lines.py) are read from the yard snapshot Unity loads (Resources/ShipyardTwin/yard.snapshot.json):
+they get an access road and a bridge from the main yard's road network across the water between the two sites.
 """
 
 import argparse
@@ -371,25 +377,131 @@ def inside(poly, p, margin=0.0):
     return True
 
 
-def road_box(r):
-    """Rendered road surface (Unity BuildRoad draws length + width: half a width past each end)."""
-    x0, y0, x1, y1, w = r['x0'], r['y0'], r['x1'], r['y1'], r['width']
-    h = w / 2
-    return (min(x0, x1) - h, max(x0, x1) + h, min(y0, y1) - h, max(y0, y1) + h)
+def oriented(cx, cy, heading, x0, x1, y0, y1):
+    """Rectangle x0..x1 (along the heading) by y0..y1 around a centre, counter-clockwise (Unity Polygon2D.Oriented)."""
+    a = math.radians(heading)
+    c, s = math.cos(a), math.sin(a)
+    return [(cx + x * c - y * s, cy + x * s + y * c) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
 
 
-def overlap(a, b):
-    return a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3]
+def rotate(p, heading):
+    a = math.radians(heading)
+    c, s = math.cos(a), math.sin(a)
+    return (p[0] * c - p[1] * s, p[0] * s + p[1] * c)
+
+
+def road_rect(r):
+    """Rendered road surface (Unity BuildRoad draws length + width: half a width past each end), any heading."""
+    dx, dy = r['x1'] - r['x0'], r['y1'] - r['y0']
+    length = math.hypot(dx, dy)
+    heading = math.degrees(math.atan2(dy, dx)) if length > 1e-9 else 0.0
+    h = r['width'] / 2
+    return oriented((r['x0'] + r['x1']) / 2, (r['y0'] + r['y1']) / 2, heading, -length / 2 - h, length / 2 + h, -h, h)
+
+
+def polygons_overlap(a, b):
+    """Two convex polygons overlap with some area (separating axis test; touching edges do not count)."""
+    for poly in (a, b):
+        for i, p in enumerate(poly):
+            q = poly[(i + 1) % len(poly)]
+            nx, ny = q[1] - p[1], p[0] - q[0]
+            pa = [nx * x + ny * y for x, y in a]
+            pb = [nx * x + ny * y for x, y in b]
+            if max(pa) <= min(pb) + 1e-9 or max(pb) <= min(pa) + 1e-9:
+                return False
+    return True
+
+
+# ---------------------------------------------------------------------------------------------- other coastal zones
+
+SNAPSHOT = UNITY_RESOURCES / 'yard.snapshot.json'
+
+
+def snapshot_yard(path=SNAPSHOT):
+    """Facility footprints and crane rails of the yard snapshot Unity reads; empty when there is none."""
+    if not path.exists():
+        return [], []
+    data = json.loads(path.read_text(encoding='utf-8'))
+    facilities = []
+    for g in data.get('location_geo') or []:
+        if g.get('x') is None or g.get('y') is None or not (g.get('size_x_m') or 0) > 0 or not (g.get('size_y_m') or 0) > 0:
+            continue
+        facilities.append({'id': g['location'], 'kind': g.get('kind') or '', 'x': float(g['x']), 'y': float(g['y']),
+                           'heading': float(g.get('heading_deg') or 0.0), 'sx': float(g['size_x_m']), 'sy': float(g['size_y_m'])})
+    return facilities, list(data.get('crane_rails') or [])
+
+
+def angle_delta(a, b):
+    return (a - b + 180.0) % 360.0 - 180.0
+
+
+def coastal_zones(facilities):
+    """Docks facing the same way within 600 m, each with its nearest other facilities (Unity YardLayout.Zones)."""
+    zones = []
+    for d in (f for f in facilities if f['kind'] == '도크'):
+        zone = next((z for z in zones if abs(angle_delta(z['heading'], d['heading'])) < 1 and
+                     any(math.hypot(e['x'] - d['x'], e['y'] - d['y']) < 600 for e in z['docks'])), None)
+        if zone is None:
+            zone = {'heading': d['heading'], 'docks': [], 'others': []}
+            zones.append(zone)
+        zone['docks'].append(d)
+    for f in facilities:
+        if f['kind'] != '도크' and zones:
+            min(zones, key=lambda z: min((e['x'] - f['x']) ** 2 + (e['y'] - f['y']) ** 2 for e in z['docks']))['others'].append(f)
+    return zones
+
+
+def zone_local(zone, f):
+    """A facility in the zone's local axes (+x seaward, the gates on x = shore)."""
+    x, y = rotate((f['x'], f['y']), -zone['heading'])
+    return {**f, 'x': x, 'y': y, 'heading': (f['heading'] - zone['heading']) % 360.0}
+
+
+def local_corners(f, grow=0.0):
+    return oriented(f['x'], f['y'], f['heading'], -f['sx'] / 2 - grow, f['sx'] / 2 + grow, -f['sy'] / 2 - grow, f['sy'] / 2 + grow)
+
+
+def zone_site(zone):
+    """Paved outline (local axes) and shore of a zone, as Unity YardEnvironment.SiteOutline / LandFootprints build it."""
+    docks = [zone_local(zone, d) for d in zone['docks']]
+    others = [zone_local(zone, f) for f in zone['others']]
+    shore = max(d['x'] + d['sx'] / 2 for d in docks)
+    land = [f for f in others if f['kind'] != '안벽'] + docks
+    for q in others:
+        if q['kind'] == '안벽' and abs(angle_delta(q['heading'], 0.0)) < 1 and abs(q['x'] - q['sx'] / 2 - shore) <= SITE_MARGIN:
+            land.append({'id': q['id'] + '-ROOT', 'kind': '안벽', 'x': shore - PIER_ROOT / 2, 'y': q['y'], 'heading': 0.0,
+                         'sx': PIER_ROOT, 'sy': q['sy']})
+    return clip_x_max(convex_hull([c for f in land for c in local_corners(f, SITE_MARGIN)]), shore), shore
+
+
+def other_zones():
+    """Coastal zones of the snapshot besides the main yard (generate_yard.FACILITIES), with their paved outline."""
+    facilities, rails = snapshot_yard()
+    zones = []
+    for zone in coastal_zones(facilities):
+        if any(d['id'] in FACILITY for d in zone['docks']):
+            continue
+        zone['site'], zone['shore'] = zone_site(zone)
+        zones.append(zone)
+    return zones, rails
 
 
 def check(scenery):
-    """Roads, vehicles and props stay on the paving: not over docks, rails, buildings, yards, water or bare terrain."""
+    """Roads, vehicles and props stay on the paving: not over docks, rails, buildings, yards, water or bare terrain.
+    Bridge roads may leave the paving; everything else (approach corners included) must lie on paving or a bridge."""
     outline = site_outline()
-    shore = shoreline()
     quays = [f for f in FACILITIES if f[1] == '안벽']
+    zones, rails = other_zones()
     problems = []
+    bridges = [road_rect(r) for r in scenery['roads'] if r.get('bridge')]
     def on_land_or_quay(x, y, margin):
         if inside(outline, (x, y), margin):
+            return True
+        if any(inside(z['site'], rotate((x, y), -z['heading']), margin) for z in zones):
+            return True
+        if any(inside(b, (x, y)) for b in bridges):
+            return True
+        if any(inside(local_corners(q), (x, y), margin) for z in zones for q in z['others'] if q['kind'] == '안벽'):
             return True
         return any(f[3] - f[5] / 2 <= x <= f[3] + f[5] / 2 - margin and abs(y - f[4]) <= f[6] / 2 - margin for f in quays)
     blocked = []
@@ -398,21 +510,37 @@ def check(scenery):
             # Pit plus the goliath rails (GantryCraneView: 8 m beyond the walls, from 100 m inland of the pit to the
             # gate) with 1 m clearance.
             pit = f[5] / 2 - DOCK_WALL
-            blocked.append((f[0], (f[3] - pit - 100 - 1, f[3] + f[5] / 2, f[4] - f[6] / 2 - 9.6, f[4] + f[6] / 2 + 9.6)))
+            blocked.append((f[0], oriented(0, 0, 0, f[3] - pit - 100 - 1, f[3] + f[5] / 2, f[4] - f[6] / 2 - 9.6, f[4] + f[6] / 2 + 9.6)))
         elif f[1] in ('작업장', '창고', '야드'):
-            blocked.append((f[0], tuple(v for v in (f[3] - f[5] / 2, f[3] + f[5] / 2, f[4] - f[6] / 2, f[4] + f[6] / 2))))
+            blocked.append((f[0], oriented(0, 0, 0, f[3] - f[5] / 2, f[3] + f[5] / 2, f[4] - f[6] / 2, f[4] + f[6] / 2)))
+    for z in zones:
+        for f in z['docks']:
+            pit = f['sx'] / 2 - DOCK_WALL   # same clearance rule in the dock's own axes
+            blocked.append((f['id'], oriented(f['x'], f['y'], f['heading'], -pit - 100 - 1, f['sx'] / 2, -f['sy'] / 2 - 9.6, f['sy'] / 2 + 9.6)))
+        for f in z['others']:
+            if f['kind'] in ('작업장', '창고', '야드'):
+                blocked.append((f['id'], local_corners(f)))
+    for rail in rails:
+        # Rail crane track: the rails (gauge) and the portal travelling 6 m past the track ends, 1 m clearance.
+        a, b = (rail['rail_x0'], rail['rail_y0']), (rail['rail_x1'], rail['rail_y1'])
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        if length < 1e-6:
+            continue
+        half = (rail.get('gauge_m') or 0) / 2 + 1
+        blocked.append((rail['equipment'], oriented((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])),
+                                                    -length / 2 - 6, length / 2 + 6, -half, half)))
     for r in scenery['roads']:
-        box = road_box(r)
-        for x in (box[0], box[1]):
-            for y in (box[2], box[3]):
+        rect = road_rect(r)
+        if not r.get('bridge'):
+            for x, y in rect:
                 if not on_land_or_quay(x, y, 1.0):
                     problems.append(f'road {r} corner ({x:.1f}, {y:.1f}) off the paving')
         for name, b in blocked:
-            if overlap(box, b):
+            if polygons_overlap(rect, b):
                 problems.append(f'road {r} crosses {name}')
-    boxes = [road_box(r) for r in scenery['roads']]
+    rects = [road_rect(r) for r in scenery['roads']]
     def on_road(x, y):
-        return any(b[0] <= x <= b[1] and b[2] <= y <= b[3] for b in boxes)
+        return any(inside(rect, (x, y)) for rect in rects)
     for route in scenery['routes']:
         pts = list(zip(route['path'][::2], route['path'][1::2]))
         legs = list(zip(pts, pts[1:])) + ([(pts[-1], pts[0])] if route['loop'] else [])
@@ -487,6 +615,7 @@ def plan():
         roads.append(road(pier_x, q[4], q[3] + q[5] / 2 - 20, q[4], 8))
     if pier_x is None:
         roads.append(road(spine_b, y_lo, reach_east(y_lo, spine_b, 12, shore - 10), y_lo, 12))
+    link = south_link(roads, top_dock, road)
 
     props = []
     add = lambda model, x, y, heading=0: props.append({'model': model, 'x': round(x, 2), 'y': round(y, 2), 'heading': heading})
@@ -556,10 +685,68 @@ def plan():
     else:
         truck += [[spine_b, y_hi], [spine_a, y_hi]]
     routes.append({'model': 'truck', 'speed': 5.0, 'loop': False, 'points': truck})
+    links = []
+    if link is not None:
+        # Material truck to the south lines: gate → back road → shop gap → spine → lane above the 1도크 → bridge →
+        # south access road, and back (the bridge is part of the road network, so DriveRoutes uses it too).
+        lane_gap = min(gaps, key=lambda g: abs(g - top_dock))
+        routes.append({'model': 'truck', 'speed': 5.0, 'loop': False,
+                       'points': [[gate_x, gate_y], [spine_b, gate_y], [spine_b, lane_gap], [spine_a, lane_gap],
+                                  [spine_a, top_dock]] + [[p['x'], p['y']] for p in link['points']]})
+        links.append(link)
     routes = [r for r in routes if r]
     for r in routes:  # flat [x0, y0, x1, y1, ...]: Unity's JsonUtility cannot read nested arrays
         r['path'] = [round(v, 2) for point in r.pop('points') for v in point]
-    return {'format': 'shipyard-scenery/1', 'roads': roads, 'props': props, 'routes': routes}
+    return {'format': 'shipyard-scenery/1', 'roads': roads, 'props': props, 'routes': routes, 'links': links}
+
+
+def south_link(roads, lane_y, road):
+    """
+    Roads joining the main yard to the nearest other coastal zone (the south production lines), appended to `roads`,
+    and the link record (yard points in driving order), or None when the snapshot has no other zone.
+
+    The main yard's lane above the 1도크 (y = lane_y) gets a short stub north to its paving edge; a bridge crosses
+    the water from there to the zone's landing, where an access road runs between the shop row and the shoreline
+    (up to 50 m short of the docks, clear of the jib crane rails) and a cross road along the shop row's near ends.
+    Both ends of the bridge are at quay level on paving, so the deck needs no ramps.
+    """
+    zones, _ = other_zones()
+    if not zones:
+        return None
+    lane = next(r for r in roads if r['y0'] == r['y1'] == round(lane_y, 2) and r['x1'] > r['x0'])
+    junction = (lane['x1'] - 15, lane_y)
+    # Stub end: the bridge's back end must cover the stub's outer corners, which lie past the slanted paving edge.
+    stub_end = (junction[0], lane_y + 11)
+    zone = min(zones, key=lambda z: min(math.hypot(d['x'] - junction[0], d['y'] - junction[1]) for d in z['docks']))
+    shops = [zone_local(zone, f) for f in zone['others'] if f['kind'] == '작업장']
+    docks = [zone_local(zone, d) for d in zone['docks']]
+    if not shops:
+        return None
+    def extent(f, axis):
+        """Half extent of a local footprint along local x (0) or y (1)."""
+        a = math.radians(f['heading'])
+        c, s = abs(math.cos(a)), abs(math.sin(a))
+        return (f['sx'] * c + f['sy'] * s) / 2 if axis == 0 else (f['sx'] * s + f['sy'] * c) / 2
+    # Near end of the zone (low local y faces the main yard), between the shops and the shoreline.
+    access_x = max(f['x'] + extent(f, 0) for f in shops) + 20
+    landing_y = min(f['y'] - extent(f, 1) for f in shops) - 15
+    access_end_y = min(d['y'] - d['sy'] / 2 for d in docks) - 50
+    west_x = min(f['x'] - extent(f, 0) for f in shops) - 15
+    world = lambda x, y: rotate((x, y), zone['heading'])
+    landing = world(access_x, landing_y)
+    access_end = world(access_x, access_end_y)
+    west_end = world(west_x, landing_y)
+    roads.append(road(junction[0], junction[1], stub_end[0], stub_end[1], 10))
+    bridge = road(stub_end[0], stub_end[1], landing[0], landing[1], 10)
+    bridge['bridge'] = True
+    roads.append(bridge)
+    roads.append(road(landing[0], landing[1], access_end[0], access_end[1], 10))
+    roads.append(road(landing[0], landing[1], west_end[0], west_end[1], 10))
+    names = ' '.join(sorted(d['id'] for d in zone['docks']))
+    point = lambda name, p: {'id': name, 'x': round(p[0], 2), 'y': round(p[1], 2)}
+    return {'id': 'main-south', 'from': 'main', 'to': names, 'bridge_m': round(math.hypot(landing[0] - stub_end[0], landing[1] - stub_end[1]), 1),
+            'points': [point('main-lane', junction), point('bridge-main', stub_end), point('bridge-south', landing),
+                       point('south-access', access_end)]}
 
 
 def models():
@@ -600,7 +787,8 @@ def main():
         raise SystemExit(f'배치 검사 실패 {len(problems)}건: 도로·차량·소품이 포장면 밖이나 도크·시설 위에 있습니다.')
     (args.output / 'scenery.json').write_text(json.dumps(scenery, ensure_ascii=False, indent=1), encoding='utf-8')
     print(f'{props_dir}: 모델 {len(built)}개 (정점 {vertices:,}) · 도로 {len(scenery["roads"])} · 배치 {len(scenery["props"])} · '
-          f'운행 경로 {len(scenery["routes"])}')
+          f'운행 경로 {len(scenery["routes"])} · 구역 연결 {len(scenery["links"])} '
+          f'(교량 {sum(1 for r in scenery["roads"] if r.get("bridge"))})')
     if not args.no_unity:
         target = UNITY_RESOURCES / 'Props'
         target.mkdir(parents=True, exist_ok=True)

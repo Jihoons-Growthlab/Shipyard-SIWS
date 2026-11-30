@@ -11,7 +11,8 @@ namespace ShipyardTwin
     /// bathymetry_grid.bytes + bathymetry_meta.json)
     /// drawn as a translucent sheet just above the sea: depth bands every <see cref="BandMetres"/> m with contour lines.
     /// Land and the yard are higher, so they hide it; the dock pits are cut out. Toggled by the dashboard's depth button
-    /// (<see cref="DashboardShellView.DepthVisibleChanged"/>), built on first use.
+    /// (<see cref="DashboardShellView.DepthVisibleChanged"/>), built on first use. While it shows, the hover tooltip reads
+    /// the depth under the cursor from <see cref="TryDepthAt"/>.
     /// </summary>
     public sealed class DepthMapOverlay : MonoBehaviour, ICoreConsumer
     {
@@ -38,6 +39,16 @@ namespace ShipyardTwin
         private BathymetryMeta _meta;
         private GameObject _sheet;
         private DashboardShellView _shell;
+        private List<List<Vector2>> _pits;
+
+        /// <summary>The overlay with data loaded in this scene, or null.</summary>
+        public static DepthMapOverlay Active { get; private set; }
+
+        /// <summary>The depth sheet is on screen.</summary>
+        public bool Visible => _sheet != null && _sheet.activeSelf;
+
+        /// <summary>Vertical datum of the survey, as the pipeline recorded it.</summary>
+        public string Datum => _meta?.datum;
 
         [Serializable]
         public sealed class BathymetryMeta
@@ -77,6 +88,9 @@ namespace ShipyardTwin
             _shell.SetDepthLegend("실측 " + _meta.points + "점",
                 "범위 " + _meta.min_m.ToString("0.0") + " ~ " + _meta.max_m.ToString("0.0") + " m, 등심선 " + BandMetres.ToString("0") +
                 " m 간격\n" + _meta.datum + "\n출처: " + _meta.attribution, Legend());
+            _pits = YardLayout.Docks(_twin).Select(d => Polygon2D.Oriented(new Vector2(d.x, d.y), d.heading_deg,
+                -d.size_x_m / 2f - 8f, d.size_x_m / 2f + 8f, -d.size_y_m / 2f - 8f, d.size_y_m / 2f + 8f)).ToList();
+            Active = this;
             _shell.DepthVisibleChanged += SetVisible;
             SetVisible(_shell.DepthVisible);   // already on (-shipyard-depth)
             context.Log.Info("ShipyardTwin", "Bathymetry: " + _meta.points + " points, " + _meta.min_m + " ~ " + _meta.max_m + " m");
@@ -85,6 +99,7 @@ namespace ShipyardTwin
         private void OnDestroy()
         {
             if (_shell != null) _shell.DepthVisibleChanged -= SetVisible;
+            if (Active == this) Active = null;
             Shader.SetGlobalFloat(DepthMapVisibleId, 0f);
         }
 
@@ -157,6 +172,33 @@ namespace ShipyardTwin
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return go;
+        }
+
+        /// <summary>
+        /// Surveyed depth (m below the datum; negative = exposed) at a yard point, interpolated like the sheet.
+        /// False outside the survey and in a dock pit, where the sheet is cut out.
+        /// </summary>
+        public bool TryDepthAt(Vector2 yard, out float depth)
+        {
+            depth = float.NaN;
+            if (_depths == null || _pits == null || _pits.Any(r => Polygon2D.Contains(r, yard)))
+            {
+                return false;
+            }
+
+            var meta = _terrain.Meta;
+            var (lat, lon) = ShipCoordinates.YardToGeo(_twin.yard.site, yard.x, yard.y);
+            var (px, py) = ShipCoordinates.GeoToMercatorPixel(meta.zoom, lat, lon);
+            var cell = (double)meta.size_px / meta.grid;
+            var gx = (float)((px - meta.tile_x0 * 256.0) / cell);
+            var gy = (float)((py - meta.tile_y0 * 256.0) / cell);
+            if (gx < 0f || gy < 0f || gx > meta.grid || gy > meta.grid)
+            {
+                return false;
+            }
+
+            depth = Sample(gx, gy);
+            return !float.IsNaN(depth);
         }
 
         private float Depth(int i, int j)
@@ -246,8 +288,7 @@ namespace ShipyardTwin
             var grid = meta.grid;
             var cell = (double)meta.size_px / grid;
             var site = _twin.yard.site;
-            var pits = YardLayout.Docks(_twin).Select(d => Polygon2D.Oriented(new Vector2(d.x, d.y), d.heading_deg,
-                -d.size_x_m / 2f - 8f, d.size_x_m / 2f + 8f, -d.size_y_m / 2f - 8f, d.size_y_m / 2f + 8f)).ToList();
+            var pits = _pits;
             var vertices = new Vector3[n * n];
             var uvs = new Vector2[n * n];
             var yard = new Vector2[n * n];

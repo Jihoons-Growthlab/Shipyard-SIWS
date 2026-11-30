@@ -98,7 +98,9 @@ namespace ShipyardTwin
             var pits = docks.Select(d => Polygon2D.Oriented(new Vector2(d.x, d.y), d.heading_deg, -d.size_x_m / 2f - 8f, d.size_x_m / 2f + 8f,
                 -d.size_y_m / 2f - 8f, d.size_y_m / 2f + 8f)).ToList();
             bool Excluded(Vector2 p) => pits.Any(r => Polygon2D.Contains(r, p));
-            float Height(Vector2 p, float natural)
+            var bridges = BridgeRoads();
+            float Height(Vector2 p, float natural) => UnderBridge(bridges, p, Ground(p, natural));
+            float Ground(Vector2 p, float natural)
             {
                 foreach (var z in zones)
                 {
@@ -166,6 +168,48 @@ namespace ShipyardTwin
         }
 
         /// <summary>Site outline edges that meet graded ground (neither the shoreline wall nor a rubble mound).</summary>
+        /// <summary>Ground kept below the sea right under a bridge, out to this distance past the road edge (m).</summary>
+        public const float BridgeChannel = 14f;
+
+        /// <summary>Distance past <see cref="BridgeChannel"/> over which the ground rises back to its graded height (m).</summary>
+        public const float BridgeChannelSlope = 36f;
+
+        /// <summary>Centre lines and half widths of the scenery's bridge roads (yard metres).</summary>
+        public static List<(Vector2 A, Vector2 B, float Half)> BridgeRoads()
+        {
+            var asset = Resources.Load<TextAsset>(YardScenery.Resource);
+            if (asset == null) return new List<(Vector2, Vector2, float)>();
+            try
+            {
+                return SceneryFile.Parse(asset.text).roads.Where(r => r.bridge && r.width > 0f)
+                    .Select(r => (new Vector2(r.x0, r.y0), new Vector2(r.x1, r.y1), r.width / 2f)).ToList();
+            }
+            catch (FormatException)
+            {
+                return new List<(Vector2, Vector2, float)>();
+            }
+        }
+
+        /// <summary>
+        /// Ground height off the paving lowered into a channel under each bridge span: low ground in a bay that the
+        /// imagery's water mask missed is otherwise graded up to quay level and covers the deck with water imagery.
+        /// Only alongside the span (not round its ends, which lie on the paving); never raises the ground.
+        /// </summary>
+        public static float UnderBridge(List<(Vector2 A, Vector2 B, float Half)> bridges, Vector2 p, float height)
+        {
+            foreach (var (a, b, half) in bridges)
+            {
+                var ab = b - a;
+                var t = Vector2.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-4f);
+                if (t < 0f || t > 1f) continue;
+                var distance = Vector2.Distance(p, a + ab * t) - half - BridgeChannel;
+                var cut = 1f - Mathf.SmoothStep(0f, 1f, distance / BridgeChannelSlope);
+                if (cut > 0f) height = Mathf.Lerp(height, Mathf.Min(height, YardLayout.SeaLevel - 3f), cut);
+            }
+
+            return height;
+        }
+
         public static List<(Vector2 A, Vector2 B)> GradedEdges(YardZone zone, List<Vector2> site, float shore, TerrainModel terrain, YardSite yardSite, (float, float) band)
         {
             var edges = new List<(Vector2, Vector2)>();

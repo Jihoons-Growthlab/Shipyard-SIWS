@@ -32,6 +32,13 @@
  * tip, mentions a lift only while it is still going on, and "그만 말하기" silences it (kept per
  * browser). Pressing it opens the conversation; the rail's chat button still does too.
  *
+ * Console (every screen; 야드 자산 on the twin only): a tab row starts guided flows that the user steers with buttons —
+ * 야드 자산 (category → the scene's list → camera move + that object's ERP card), 계획 데스크 (plan → hull/period → lookup),
+ * 현황 브리핑 (three lookups at once) and 자유 질문 (the typed chat). A button-picked lookup posts /assistant/chat with
+ * {run:{tool, arguments}}: the server runs that one read-only tool without the model and returns `views`, display
+ * blocks (KPI tiles, bars, a Gantt chart, tables, notes; apps/assistant/views.py) drawn here with DOM and inline SVG.
+ * Typed questions get the same blocks under the model's answer as its evidence.
+ *
  * API: window.SiwsAssistant = { open() -> bool, close(), toggle() -> bool, isOpen() -> bool, available() -> bool,
  *                               status() -> 'ready'|'login'|'checking'|'offline'|'unsupported' }.
  */
@@ -74,17 +81,10 @@
   };
   var screen = SCREENS[context] || SCREENS.portal;
   var twin = context === 'twin';
-
-  // Twin examples: camera moves run in the open scene (no server call); questions go to the assistant.
-  var TWIN_EXAMPLES = [
-    { group: '카메라 이동', tag: '시설', text: 'J안벽으로 이동해줘', move: true },
-    { group: '카메라 이동', tag: '크레인', text: '골리앗 크레인에 줌인해줘', move: true },
-    { group: '카메라 이동', tag: function (s) { return s.block ? '블록' : '지브 크레인'; },
-      text: function (s) { return s.block ? s.block + ' 블록 보여줘' : '1도크 지브 크레인 1호 보여줘'; }, move: true },
-    { group: '계획 조회', tag: '탑재 계획', text: '이번 주 탑재 계획과 합격 실적 알려줘' },
-    { group: '계획 조회', tag: '도크·안벽', text: '오늘 도크 예약과 안벽 선석 배정 알려줘' },
-    { group: '계획 조회', tag: '공용 재생', text: '공용 트윈 재생은 지금 몇 시 어떤 작업 중이야?' }
-  ];
+  // The yard guide companion stands at the bottom right on every screen (in place of the launcher button); the twin
+  // has its dark style, the ERP and portal pages the light one.
+  // The WebGL template suppresses the generic launcher; its yard guide is the entry point.
+  var companion = twin || launcherWanted;
 
   var state = {
     token: readToken(),
@@ -100,7 +100,9 @@
     retryTimer: 0,
     pressing: false,    // a press is held on one of the widget's buttons (no rebuild under it)
     samples: {},        // {hull, block, crane} from this account's ERP data
-    samplesFor: null
+    samplesFor: null,
+    hulls: null,        // [{id, type, risk}] for the plan desk's hull buttons, per login
+    hullsFor: null
   };
 
   function guessContext() {
@@ -204,14 +206,14 @@
     '.siws-ai .siws-ai-icon{min-width:44px;height:44px}',
     '.siws-ai .siws-ai-launch{height:52px;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 14px)}}',
     // ---- twin: dark panel in the dashboard's colours, yard guide character, move cards
-    '.siws-ai--twin{--ai-accent:#14b8b0;--ai-accent-dark:#0e8f89;--ai-ink:#e6ebf3;--ai-dim:#9fb2c3;--ai-line:#2a3a4c;--ai-soft:#1f3040}',
-    '.siws-ai--twin .siws-ai-panel{background:#121a25;border-color:#2a3a4c;color:var(--ai-ink)}',
-    '.siws-ai--twin .siws-ai-head{align-items:flex-start;gap:10px;padding:12px 8px 12px 12px;background:linear-gradient(180deg,#17324099,#121a2500)}',
-    '.siws-ai--twin .siws-ai-title b{color:#fff}',
-    '.siws-ai--twin .siws-ai-speech{margin-top:5px;padding:6px 9px;border-radius:9px;border-top-left-radius:2px;background:#1e2e3d;color:#d7e5ee;font-size:12px;line-height:1.45;',
+    ':is(.siws-ai--twin,.siws-ai--dark){--ai-accent:#14b8b0;--ai-accent-dark:#0e8f89;--ai-ink:#e6ebf3;--ai-dim:#9fb2c3;--ai-line:#2a3a4c;--ai-soft:#1f3040}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-panel{background:#121a25;border-color:#2a3a4c;color:var(--ai-ink)}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-head{align-items:flex-start;gap:10px;padding:12px 8px 12px 12px;background:linear-gradient(180deg,#17324099,#121a2500)}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-title b{color:#fff}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-speech{margin-top:5px;padding:6px 9px;border-radius:9px;border-top-left-radius:2px;background:#1e2e3d;color:#d7e5ee;font-size:12px;line-height:1.45;',
     'white-space:normal;overflow:visible;transition:background-color .25s}',
-    '.siws-ai--twin [data-guide=fail] .siws-ai-speech{background:#3a2326;color:#ffc9c0}',
-    '.siws-ai--twin [data-guide=arrived] .siws-ai-speech{background:#16393a;color:#bff3e9}',
+    ':is(.siws-ai--twin,.siws-ai--dark) [data-guide=fail] .siws-ai-speech{background:#3a2326;color:#ffc9c0}',
+    ':is(.siws-ai--twin,.siws-ai--dark) [data-guide=arrived] .siws-ai-speech{background:#16393a;color:#bff3e9}',
     '.siws-ai .siws-ai-guide{flex:none;width:58px;height:58px;border-radius:16px;background:#0f2a36;overflow:hidden}',
     '.siws-ai .siws-ai-guide svg{display:block;width:58px;height:58px}',
     // ---- the guide figure (2D): moods show faces and poses; short one-off motions (wave, talk, hop), a slow blink
@@ -241,26 +243,26 @@
     '.siws-ai-hop .siws-ai-char .body{animation:siws-ai-hop .5s ease-out 2}',
     '@keyframes siws-ai-hop{40%{transform:translateY(-10px)}}',
 
-    '.siws-ai--twin .siws-ai-basis{background:#1a2230;border-bottom-color:#2a3a4c;color:#c9d6e2}',
-    '.siws-ai--twin .siws-ai-basis b{color:#f3d38b;font-weight:650}',
-    '.siws-ai--twin .siws-ai-basis span{display:block;color:#93a6b8;margin-top:2px}',
-    '.siws-ai--twin .siws-ai-welcome b{color:#fff}',
-    '.siws-ai--twin .siws-ai-group{margin-top:12px;font-size:11px;font-weight:650;letter-spacing:.04em;color:#7fd6cf}',
-    '.siws-ai--twin .siws-ai-examples{margin-top:6px}',
-    '.siws-ai--twin .siws-ai-example{background:#18232f;border-color:#2a3a4c;color:#e6ebf3}',
-    '.siws-ai--twin .siws-ai-example small{color:#7fd6cf}',
-    '.siws-ai--twin .siws-ai-example:hover{background:#1f3040;border-color:#14b8b0;color:#fff}',
-    '.siws-ai--twin .siws-ai-msg--assistant{background:#1c2836;color:#e6ebf3}',
-    '.siws-ai--twin .siws-ai-msg--user{background:#0e8f89}',
-    '.siws-ai--twin .siws-ai-msg--error{background:#35201f;color:#ffc9c0;border-color:#6b3a35}',
-    '.siws-ai--twin .siws-ai-sources{border-top-color:#2a3a4c}',
-    '.siws-ai--twin .siws-ai-sources a,.siws-ai--twin .siws-ai-sources em{background:#121a25;border-color:#33465a;color:#8fe3da}',
-    '.siws-ai--twin .siws-ai-sources a:hover{background:#1f3040;border-color:#14b8b0}',
-    '.siws-ai--twin .siws-ai-retry{background:#121a25;border-color:#6b3a35;color:#ffc9c0}',
-    '.siws-ai--twin .siws-ai-form textarea{background:#0e151e;border-color:#33465a;color:#e6ebf3}',
-    '.siws-ai--twin .siws-ai-form textarea::placeholder{color:#7f93a6}',
-    '.siws-ai--twin .siws-ai-send:disabled{background:#2c4a50;color:#9fb2c3}',
-    '.siws-ai--twin .siws-ai-icon:hover{background:#1f3040;color:#fff}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-basis{background:#1a2230;border-bottom-color:#2a3a4c;color:#c9d6e2}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-basis b{color:#f3d38b;font-weight:650}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-basis span{display:block;color:#93a6b8;margin-top:2px}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-welcome b{color:#fff}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-group{margin-top:12px;font-size:11px;font-weight:650;letter-spacing:.04em;color:#7fd6cf}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-examples{margin-top:6px}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-example{background:#18232f;border-color:#2a3a4c;color:#e6ebf3}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-example small{color:#7fd6cf}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-example:hover{background:#1f3040;border-color:#14b8b0;color:#fff}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-msg--assistant{background:#1c2836;color:#e6ebf3}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-msg--user{background:#0e8f89}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-msg--error{background:#35201f;color:#ffc9c0;border-color:#6b3a35}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-sources{border-top-color:#2a3a4c}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-sources a,:is(.siws-ai--twin,.siws-ai--dark) .siws-ai-sources em{background:#121a25;border-color:#33465a;color:#8fe3da}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-sources a:hover{background:#1f3040;border-color:#14b8b0}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-retry{background:#121a25;border-color:#6b3a35;color:#ffc9c0}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-form textarea{background:#0e151e;border-color:#33465a;color:#e6ebf3}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-form textarea::placeholder{color:#7f93a6}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-send:disabled{background:#2c4a50;color:#9fb2c3}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-icon:hover{background:#1f3040;color:#fff}',
     '.siws-ai .siws-ai-scene{display:block;white-space:normal}',
     '.siws-ai .siws-ai-scene-line{display:flex;gap:8px;align-items:flex-start}',
     '.siws-ai .siws-ai-scene-line i{flex:none;width:8px;height:8px;margin-top:7px;border-radius:4px;background:#7f93a6}',
@@ -296,9 +298,121 @@
     '.siws-ai .siws-ai-bubble-actions button:first-child:not(.siws-ai-bubble-quiet){border-color:#14b8b0;background:#0e8f89;color:#fff}',
     '.siws-ai .siws-ai-bubble-actions button:hover{border-color:#73dec2}',
     '.siws-ai .siws-ai-quiet-toggle{margin-top:10px;padding:0;border:0;background:none;color:#7fd6cf;cursor:pointer;text-decoration:underline;font:500 12px/1.4 inherit;font-family:inherit}',
+    // ---- ERP companion: same guide on the light ERP page (light bubble and speech line, a little smaller)
+    '.siws-ai--light .siws-ai-head{align-items:flex-start;gap:10px}',
+    '.siws-ai--light .siws-ai-speech{margin-top:5px;padding:6px 9px;border-radius:9px;border-top-left-radius:2px;background:var(--ai-soft);color:var(--ai-ink);font-size:12px;line-height:1.45;',
+    'white-space:normal;overflow:visible;font-weight:400}',
+    '.siws-ai--light [data-guide=fail] .siws-ai-speech{background:#fdecea;color:#8a2c22}',
+    '.siws-ai--light .siws-ai-buddy-me{width:64px;height:134px;filter:drop-shadow(0 6px 10px #0d3d4a40)}',
+    '.siws-ai--light .siws-ai-buddy-me:hover{filter:drop-shadow(0 0 6px #0f7f8699) drop-shadow(0 6px 10px #0d3d4a40)}',
+    '.siws-ai--light .siws-ai-bubble{background:#fff;border-color:var(--ai-line);color:var(--ai-ink);box-shadow:0 10px 26px #0d3d4a33}',
+    '.siws-ai--light .siws-ai-bubble-x{color:var(--ai-dim)}.siws-ai--light .siws-ai-bubble-x:hover{background:var(--ai-soft);color:var(--ai-ink)}',
+    '.siws-ai--light .siws-ai-bubble-actions button{border-color:var(--ai-line);background:#fff;color:var(--ai-ink)}',
+    '.siws-ai--light .siws-ai-bubble-actions button:first-child:not(.siws-ai-bubble-quiet){border-color:var(--ai-accent);background:var(--ai-accent);color:#fff}',
+    '.siws-ai--light .siws-ai-bubble-actions button:hover{border-color:var(--ai-accent-dark)}',
+    '.siws-ai--light .siws-ai-quiet-toggle{color:var(--ai-accent)}',
+    'html.siws-ai-pad-buddy body{padding-bottom:150px}',
     '@media (max-width:640px),(max-height:500px){.siws-ai .siws-ai-buddy{--buddy-right:8px;--buddy-bottom:12px}',
     '.siws-ai .siws-ai-buddy-me{width:56px;height:118px}.siws-ai .siws-ai-bubble{max-width:calc(100vw - 140px);font-size:12px}}',
+    // ---- console: tabs, guided steps, result cards and display blocks (light by default, dark on the twin)
+    '.siws-ai{--tone-ok:#1f9d6b;--tone-warn:#c98a12;--tone-bad:#c8473b;--tone-info:#2f7fc1;--tone-plan:#2f7fc1;--tone-done:#8aa0b2;--ai-card:#f6f9fb;--ai-track:#e3ebf1}',
+    ':is(.siws-ai--twin,.siws-ai--dark){--tone-ok:#3ddc97;--tone-warn:#f3c25b;--tone-bad:#ff7a6b;--tone-info:#6cb8ff;--tone-plan:#6cb8ff;--tone-done:#7f93a6;--ai-card:#152130;--ai-track:#223244}',
+    '.siws-ai [data-tone=ok]{--tone:var(--tone-ok)}.siws-ai [data-tone=warn]{--tone:var(--tone-warn)}.siws-ai [data-tone=bad]{--tone:var(--tone-bad)}',
+    '.siws-ai [data-tone=info]{--tone:var(--tone-info)}.siws-ai [data-tone=plan]{--tone:var(--tone-plan)}.siws-ai [data-tone=done]{--tone:var(--tone-done)}',
+    '.siws-ai--twin .siws-ai-panel{width:min(460px,calc(100vw - 102px))}',
+    '.siws-ai .siws-ai-tabs{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--ai-line);overflow-x:auto;flex:none;scrollbar-width:none}',
+    '.siws-ai .siws-ai-tabs::-webkit-scrollbar{display:none}',
+    '.siws-ai .siws-ai-tab{display:inline-flex;align-items:center;gap:6px;flex:none;height:32px;padding:0 12px 0 9px;border:1px solid var(--ai-line);border-radius:16px;',
+    'background:transparent;color:var(--ai-dim);cursor:pointer;font:600 12.5px/1 inherit;font-family:inherit;white-space:nowrap}',
+    '.siws-ai .siws-ai-tab svg{width:16px;height:16px;flex:none}',
+    '.siws-ai .siws-ai-tab:hover{border-color:var(--ai-accent);color:var(--ai-ink);background:var(--ai-soft)}',
+    '.siws-ai .siws-ai-tab[aria-current=true]{border-color:var(--ai-accent);background:var(--ai-accent);color:#fff}',
+    '.siws-ai--portal .siws-ai-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--siws-space-2)}',
+    '.siws-ai--portal .siws-ai-tab{min-width:0;min-height:44px;height:auto;white-space:normal;text-align:left}',
+    '.siws-ai .siws-ai-sources--features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:var(--siws-space-2,8px)}',
+    '.siws-ai .siws-ai-sources--features > span{grid-column:1/-1;font-weight:700}',
+    '.siws-ai .siws-ai-sources--features a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}',
+    '.siws-ai .siws-ai-feature-menus{margin-top:var(--siws-space-3,12px)}',
+    '.siws-ai .siws-ai-feature-menus summary{cursor:pointer;min-height:44px;align-content:center}',
+    '.siws-ai .siws-ai-msg.siws-ai-step,.siws-ai .siws-ai-msg.siws-ai-card{max-width:100%;width:100%;white-space:normal}',
+    '.siws-ai .siws-ai-step-title{display:block;font-size:14px;font-weight:700}',
+    '.siws-ai .siws-ai-step-note{display:block;margin-top:2px;color:var(--ai-dim);font-size:12px}',
+    '.siws-ai .siws-ai-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
+    '.siws-ai .siws-ai-options--grid,.siws-ai .siws-ai-options--home{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}',
+    '.siws-ai .siws-ai-options--home .siws-ai-option{padding:12px}',
+    '.siws-ai .siws-ai-options--list{display:flex;flex-direction:column;flex-wrap:nowrap;gap:4px;max-height:300px;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}',
+    '.siws-ai .siws-ai-option{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--ai-line);border-radius:10px;background:var(--ai-card);',
+    'color:var(--ai-ink);cursor:pointer;text-align:left;font:500 13px/1.35 inherit;font-family:inherit}',
+    '.siws-ai .siws-ai-options--chips .siws-ai-option{padding:6px 10px}',
+    '.siws-ai .siws-ai-options--list .siws-ai-option{flex:none}',
+    '.siws-ai .siws-ai-option:hover:not(:disabled){border-color:var(--ai-accent);background:var(--ai-soft);color:var(--ai-ink)}',
+    '.siws-ai .siws-ai-option:disabled{opacity:.4;cursor:default}',
+    '.siws-ai .siws-ai-option[aria-pressed=true]{border-color:var(--ai-accent);box-shadow:inset 0 0 0 1px var(--ai-accent);opacity:1}',
+    '.siws-ai .siws-ai-option[data-muted=true]{border-style:dashed}',
+    '.siws-ai .siws-ai-option[data-muted=true] .siws-ai-option-label{color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-option-icon{flex:none;display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;border-radius:8px;background:var(--ai-soft);color:var(--ai-accent)}',
+    '.siws-ai .siws-ai-option-icon svg{width:18px;height:18px}',
+    '.siws-ai .siws-ai-option-body{display:flex;flex-direction:column;min-width:0;flex:1}',
+    '.siws-ai .siws-ai-option-label{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.siws-ai .siws-ai-option small{color:var(--ai-dim);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.siws-ai .siws-ai-option-badge{flex:none;padding:2px 6px;border-radius:6px;background:var(--ai-line);color:var(--ai-dim);font:600 10.5px/1.3 inherit;font-style:normal}',
+    '.siws-ai .siws-ai-option-badge[data-tone]{background:var(--tone);color:#0b1620}',
+    '.siws-ai .siws-ai-filter{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}',
+    '.siws-ai .siws-ai-chip{height:26px;padding:0 10px;border:1px solid var(--ai-line);border-radius:13px;background:transparent;color:var(--ai-dim);cursor:pointer;font:600 11.5px/1 inherit;font-family:inherit}',
+    '.siws-ai .siws-ai-chip:hover{border-color:var(--ai-accent);color:var(--ai-ink)}',
+    '.siws-ai .siws-ai-chip[aria-pressed=true]{background:var(--ai-accent);border-color:var(--ai-accent);color:#fff}',
+    '.siws-ai .siws-ai-inline{display:flex;gap:6px;margin:8px 0 0!important}',
+    '.siws-ai .siws-ai-inline input{flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid var(--ai-line);border-radius:8px;background:var(--ai-card);color:var(--ai-ink);font:14px/1 inherit;font-family:inherit;outline:none}',
+    '.siws-ai .siws-ai-inline input:focus{border-color:var(--ai-accent)}',
+    '.siws-ai .siws-ai-inline button{height:34px;padding:0 14px;border:0;border-radius:8px;background:var(--ai-accent);color:#fff;cursor:pointer;font:650 13px/1 inherit;font-family:inherit}',
+    '.siws-ai .siws-ai-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}',
+    '.siws-ai .siws-ai-card-head b{font-size:14px;font-weight:700}',
+    '.siws-ai .siws-ai-card-tag{flex:none;font-size:10.5px;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-card-body > * + *{margin-top:10px}',
+    '.siws-ai .siws-ai-card-text{white-space:pre-wrap}',
+    '.siws-ai .siws-ai-evidence{margin-top:10px;padding-top:8px;border-top:1px dashed var(--ai-line)}',
+    '.siws-ai .siws-ai-evidence-title{display:block;font-size:11px;font-weight:650;color:var(--ai-accent)}',
+    '.siws-ai .siws-ai-skeleton{height:64px;border-radius:8px;background:linear-gradient(90deg,var(--ai-track) 0%,var(--ai-soft) 50%,var(--ai-track) 100%);background-size:200% 100%;animation:siws-ai-shimmer 1.2s linear infinite}',
+    '@keyframes siws-ai-shimmer{to{background-position:-200% 0}}',
+    '.siws-ai .siws-ai-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}',
+    '.siws-ai .siws-ai-action{padding:5px 11px;border:1px solid var(--ai-accent);border-radius:8px;background:transparent;color:var(--ai-accent);cursor:pointer;font:600 12px/1.3 inherit;font-family:inherit}',
+    '.siws-ai .siws-ai-action:hover{background:var(--ai-accent);color:#fff}',
+    '.siws-ai .siws-ai-action--quiet{border-color:var(--ai-line);color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-block-title{display:block;margin-bottom:6px;font-size:12px;font-weight:650;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-block-foot{margin-top:4px;font-size:11px;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px}',
+    '.siws-ai .siws-ai-kpi{position:relative;min-width:0;padding:8px 10px 8px 12px;border-radius:9px;background:var(--ai-card);border:1px solid var(--ai-line)}',
+    '.siws-ai .siws-ai-kpi::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--tone,transparent)}',
+    '.siws-ai .siws-ai-kpi span{display:block;font-size:11px;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-kpi b{display:block;margin-top:2px;font-size:15px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}',
+    '.siws-ai .siws-ai-kpi[data-tone] b{color:var(--tone)}',
+    '.siws-ai .siws-ai-kpi small{display:block;margin-top:1px;font-size:11px;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-bars{display:grid;grid-template-columns:minmax(52px,max-content) 1fr auto;gap:5px 8px;align-items:center;font-size:12px}',
+    '.siws-ai .siws-ai-bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}',
+    '.siws-ai .siws-ai-bar-track{height:10px;border-radius:5px;background:var(--ai-track);overflow:hidden}',
+    '.siws-ai .siws-ai-bar-fill{height:100%;border-radius:5px;background:var(--tone,var(--ai-accent));min-width:2px;transition:width .5s ease}',
+    '.siws-ai .siws-ai-bar-value{font-variant-numeric:tabular-nums;color:var(--ai-dim);text-align:right;white-space:nowrap;font-size:11.5px}',
+    '.siws-ai .siws-ai-gantt{color:var(--ai-ink)}',
+    '.siws-ai .siws-ai-gantt svg{display:block;width:100%;height:auto}',
+    '.siws-ai .siws-ai-gantt text{font-family:inherit;fill:var(--ai-dim)}',
+    '.siws-ai .siws-ai-gantt .siws-ai-gantt-row{fill:var(--ai-ink);font-weight:600}',
+    '.siws-ai .siws-ai-gantt-grid{stroke:currentColor;stroke-opacity:.12}',
+    '.siws-ai .siws-ai-gantt-band{fill:currentColor;fill-opacity:.04}',
+    '.siws-ai .siws-ai-gantt .siws-ai-gantt-label{fill:var(--ai-ink);font-weight:600;paint-order:stroke;stroke:var(--ai-card);stroke-width:2.4px;stroke-linejoin:round}',
+    '.siws-ai .siws-ai-gantt-today{stroke:var(--tone-bad);stroke-width:1.2;stroke-dasharray:3 2}',
+    '.siws-ai .siws-ai-gantt .siws-ai-gantt-now{fill:var(--tone-bad);font-weight:700}',
+    '.siws-ai .siws-ai-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px;font-size:11px;color:var(--ai-dim)}',
+    '.siws-ai .siws-ai-legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:3px;vertical-align:-1px}',
+    '.siws-ai .siws-ai-table{max-height:280px;overflow:auto;border:1px solid var(--ai-line);border-radius:9px;overscroll-behavior:contain}',
+    '.siws-ai .siws-ai-table table{width:100%;border-collapse:collapse;font-size:12px}',
+    '.siws-ai .siws-ai-table th{position:sticky;top:0;z-index:1;padding:6px 8px;background:var(--ai-soft);color:var(--ai-dim);font-weight:650;text-align:left;white-space:nowrap}',
+    '.siws-ai .siws-ai-table td{padding:5px 8px;border-top:1px solid var(--ai-line);white-space:nowrap}',
+    '.siws-ai .siws-ai-table td:first-child{font-weight:600}',
+    '.siws-ai .siws-ai-dot{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:4px;background:var(--tone,transparent);vertical-align:1px}',
+    '.siws-ai .siws-ai-note{padding:7px 10px;border-radius:8px;border:1px solid var(--tone,var(--ai-line));background:var(--ai-card);font-size:12px;white-space:pre-wrap}',
+    ':is(.siws-ai--twin,.siws-ai--dark) .siws-ai-table th{background:#1b2a3a}',
     '@media (prefers-reduced-motion:reduce){.siws-ai .siws-ai-pending i{animation:none;opacity:.7}',
+    '.siws-ai .siws-ai-skeleton{animation:none}.siws-ai .siws-ai-bar-fill{transition:none}',
     '.siws-ai--twin .siws-ai-speech,.siws-ai .siws-ai-bubble,.siws-ai-char .arm,.siws-ai-char .head{transition:none}',
     '.siws-ai-char *{animation:none!important}}'
   ].join('');
@@ -350,7 +464,7 @@
   }
 
   var GUIDE_LINES = {
-    idle: '어디로 안내할까요? 시설·크레인·블록 이름을 말씀하시면 카메라를 옮겨 드려요.',
+    idle: '무엇을 도와드릴까요? 위 버튼으로 자산이나 계획을 고르시면 바로 보여 드려요.',
     think: 'ERP에서 계획과 실적을 확인하고 있어요.',
     answer: '조회 결과예요. 출처에서 원본을 확인할 수 있어요.',
     choose: '비슷한 대상이 여러 개예요. 이동할 곳을 골라 주세요.',
@@ -368,9 +482,10 @@
   }
 
   function setGuide(mode, line) {
-    if (!twin || !panel) return;
+    if (!companion || !panel) return;
     panel.setAttribute('data-guide', mode);
-    speech.textContent = line || GUIDE_LINES[mode] || GUIDE_LINES.idle;
+    var fallback = !twin && mode === 'idle' ? '무엇을 도와드릴까요? 위 버튼으로 계획이나 현황을 고르시면 바로 보여 드려요.' : GUIDE_LINES[mode];
+    speech.textContent = line || fallback || GUIDE_LINES.idle;
     if (state.open) act(panel, mode === 'arrived' ? 'siws-ai-hop' : 'siws-ai-talk', 1500);
     if (buddy) buddy.setAttribute('data-guide', mode === 'answer' || mode === 'choose' ? 'idle' : mode);
   }
@@ -421,8 +536,14 @@
     style.textContent = css;
     document.head.appendChild(style);
 
-    root = el('div', 'siws-ai siws-ai--' + context);
+    root = el('div', 'siws-ai siws-ai--' + context + (companion && !twin ? ' siws-ai--light' : ''));
     root.hidden = true;
+    // Pages with a dark work theme (ERP <html data-theme="dark">) reuse the Twin dark colours, not its layout.
+    if (!twin) {
+      var syncTheme = function () { root.classList.toggle('siws-ai--dark', document.documentElement.getAttribute('data-theme') === 'dark'); };
+      syncTheme();
+      new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    }
 
     launch = button('siws-ai-launch');
     launch.innerHTML = CHAT_ICON;   // static markup only
@@ -430,7 +551,7 @@
     launch.setAttribute('aria-label', 'SIWS 도우미 열기');
     launch.setAttribute('aria-expanded', 'false');
     launch.title = 'ERP·디지털 트윈 조회 도우미';
-    launch.hidden = !launcherWanted;
+    launch.hidden = !launcherWanted || companion;   // the companion is the way in
     press(launch, function () { open(); });
 
     panel = el('div', 'siws-ai-panel');
@@ -443,17 +564,17 @@
 
     var head = el('div', 'siws-ai-head');
     var title = el('div', 'siws-ai-title');
-    if (twin) {
+    if (companion) {
       var guide = el('div', 'siws-ai-guide');
       guide.innerHTML = guideSvg('24 12 52 60');   // static markup only: head and chest
       guide.setAttribute('aria-hidden', 'true');
       head.appendChild(guide);
-      panel.setAttribute('aria-label', 'SIWS 야드 안내');
+      if (twin) panel.setAttribute('aria-label', 'SIWS 야드 안내');
     }
     title.appendChild(el('b', null, twin ? 'SIWS 야드 안내' : 'SIWS 도우미'));
     subtitle = el('span', null, screen.label);
     title.appendChild(subtitle);
-    if (twin) {
+    if (companion) {
       speech = el('div', 'siws-ai-speech');
       speech.setAttribute('role', 'status');
       title.appendChild(speech);
@@ -478,6 +599,7 @@
       basis.appendChild(el('span', null, screen.basis));
       panel.appendChild(basis);
     } else if (screen.basis) panel.appendChild(el('div', 'siws-ai-basis', screen.basis));
+    panel.appendChild(buildTabs());
 
     log = el('div', 'siws-ai-log');
     log.setAttribute('role', 'log');
@@ -510,7 +632,7 @@
 
     root.appendChild(launch);
     root.appendChild(panel);
-    if (twin) buildBuddy();
+    if (companion) buildBuddy();
     document.body.appendChild(root);
     renderWelcome();
     setGuide('idle');
@@ -531,6 +653,7 @@
   function renderWelcome() {
     if (state.pressing) { setTimeout(renderWelcome, 250); return; }
     if (twin) { renderTwinWelcome(); return; }
+    markTab(null);
     log.textContent = '';
     var welcome = el('div', 'siws-ai-welcome');
     welcome.appendChild(el('b', null, '무엇을 찾아볼까요?'));
@@ -554,30 +677,22 @@
       examples.appendChild(item);
     });
     welcome.appendChild(examples);
+    if (companion && buddyQuiet()) {
+      var talk = button('siws-ai-quiet-toggle', '도우미 말풍선 다시 켜기');
+      press(talk, function () { setBuddyQuiet(false); talk.remove(); });
+      welcome.appendChild(talk);
+    }
     log.appendChild(welcome);
   }
 
   function renderTwinWelcome() {
     log.textContent = '';
+    markTab(null);
     var welcome = el('div', 'siws-ai-welcome');
-    welcome.appendChild(el('span', null, screen.intro));
-    welcome.appendChild(el('p', null, '이동은 "…으로 이동해줘", "…보여줘"처럼 요청할 때만 하고, 재생 일자는 바꾸지 않습니다. 대화는 이 페이지에만 남습니다.'));
-    var group = null, list = null;
-    TWIN_EXAMPLES.forEach(function (example) {
-      if (example.group !== group) {
-        group = example.group;
-        welcome.appendChild(el('div', 'siws-ai-group', group));
-        list = el('div', 'siws-ai-examples');
-        welcome.appendChild(list);
-      }
-      var text = typeof example.text === 'function' ? example.text(state.samples) : example.text;
-      var item = button('siws-ai-example');
-      item.appendChild(el('small', null, typeof example.tag === 'function' ? example.tag(state.samples) : example.tag));
-      item.appendChild(el('span', null, text));
-      item.disabled = state.busy;
-      press(item, function () { ask(text); });
-      list.appendChild(item);
-    });
+    welcome.appendChild(el('b', null, '무엇부터 살펴볼까요?'));
+    welcome.appendChild(el('span', null, '버튼으로 대상과 조건을 고르면 그 범위 안에서만 조회하고 카메라를 옮겨요. 재생 일자는 바꾸지 않습니다.'));
+    welcome.appendChild(homeCards());
+    welcome.appendChild(el('p', null, '결과는 ERP 원본을 차트와 표로 보여 드리고, 자유 질문은 로컬 모델이 답합니다. 대화는 이 페이지에만 남습니다.'));
     if (buddyQuiet()) {
       var talk = button('siws-ai-quiet-toggle', '안내원 말풍선 다시 켜기');
       press(talk, function () { setBuddyQuiet(false); talk.remove(); });
@@ -612,11 +727,11 @@
     return 'tab';
   }
 
-  function addSources(bubble, sources) {
+  function addSources(bubble, sources, heading, featureGrid) {
     if (!Array.isArray(sources) || !sources.length) return;
-    var box = el('div', 'siws-ai-sources');
-    box.appendChild(el('span', null, '출처'));
-    sources.slice(0, 8).forEach(function (source) {
+    var box = el('div', 'siws-ai-sources' + (featureGrid ? ' siws-ai-sources--features' : ''));
+    if (heading || !featureGrid) box.appendChild(el('span', null, heading || '출처'));
+    (featureGrid ? sources : sources.slice(0, 8)).forEach(function (source) {
       if (!source) return;
       var label = String(source.label || source.url || '출처').slice(0, 80);
       var url = typeof source.url === 'string' ? source.url : '';
@@ -778,6 +893,12 @@
     if (!message || state.busy || !available()) return;
     input.value = '';
     onInput();
+    var feature = findFeature(message);
+    if (feature) {
+      addMessage('user', message);
+      showFeatures([feature]);
+      return;
+    }
     var target = twin ? moveTarget(message) : null;
     if (target !== null) moveRequest(message, target);
     else request(message);
@@ -828,6 +949,19 @@
         if (generation !== state.generation) return;
         pending.removeAttribute('aria-busy');
         pending.textContent = body.answer || '(빈 답변)';
+        var evidence = Array.isArray(body.views) ? body.views.filter(function (v) { return v && Array.isArray(v.blocks) && v.blocks.length; }) : [];
+        if (evidence.length) {
+          // The model's sentence first, then the lookup it was based on as charts and tables.
+          pending.textContent = '';
+          pending.className = 'siws-ai-msg siws-ai-msg--assistant siws-ai-card';
+          pending.appendChild(el('p', 'siws-ai-card-text', body.answer || '(빈 답변)'));
+          evidence.forEach(function (shown) {
+            var section = el('div', 'siws-ai-card-body siws-ai-evidence');
+            section.appendChild(el('span', 'siws-ai-evidence-title', '근거 데이터 · ' + str(shown.title)));
+            renderBlocks(section, shown.blocks);
+            pending.appendChild(section);
+          });
+        }
         addSources(pending, body.sources);
         if (typeof body.model === 'string' && body.model) {
           state.model = body.model;
@@ -1098,6 +1232,14 @@
     { text: '오늘 도크와 안벽이 어떻게 배정됐는지 ERP에서 찾아 드릴게요.', ask: '오늘 도크 예약과 안벽 선석 배정 알려줘' }
   ];
 
+  var BUDDY_TIPS_ERP = [
+    { text: '이번 주 블록 탑재 계획과 합격 실적을 한 번에 정리해 드릴까요?', ask: '이번 주 탑재 계획과 합격 실적 알려줘' },
+    { text: '오늘 도크와 안벽이 어떻게 배정됐는지 바로 찾아 드려요.', ask: '오늘 도크 예약과 안벽 선석 배정 알려줘' },
+    { text: '지연 위험이 있는 호선이 궁금하면 말씀만 하세요.', ask: '지금 리스크가 높은 호선과 이유 알려줘' },
+    { text: '크레인 작업 현황도 계획 모의 기준으로 알려드릴 수 있어요.', ask: '오늘 크레인 작업 현황 알려줘' },
+    { text: '블록 번호를 말씀하시면 지금 위치와 탑재 상태를 찾아 드려요.', open: true }
+  ];
+
   function reducedMotion() {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
@@ -1116,8 +1258,8 @@
     buddy = el('div', 'siws-ai-buddy');
     var me = button('siws-ai-buddy-me');
     me.innerHTML = guideSvg('12 8 76 160');   // static markup only: the whole figure
-    me.setAttribute('aria-label', 'SIWS 야드 안내원: 눌러서 대화 열기');
-    me.title = '야드 안내원 (눌러서 대화)';
+    me.setAttribute('aria-label', twin ? 'SIWS 야드 안내원: 눌러서 대화 열기' : 'SIWS 도우미: 눌러서 대화 열기');
+    me.title = twin ? '야드 안내원 (눌러서 대화)' : 'SIWS 도우미 (눌러서 대화)';
     press(me, function () { buddyHush(); open(); });
     buddyBubble = el('div', 'siws-ai-bubble');
     buddyBubble.hidden = true;
@@ -1201,8 +1343,19 @@
     var loading = document.getElementById('loading');
     var ready = !loading || loading.classList.contains('done') || loading.classList.contains('failed');
     buddy.hidden = !ready;   // not over the loading screen
+    buddyPad(ready && available() && !state.open);
     if (!ready || !available() || state.open || document.hidden) return;
     var now = Date.now();
+    if (!twin && !buddyState.greeted) {
+      // No scene state here: greet once the assistant is available, once per tab (not again on every page).
+      buddyState.greeted = true;
+      var greeted = false;
+      try { greeted = sessionStorage.getItem('siws-guide-greeted') === '1'; sessionStorage.setItem('siws-guide-greeted', '1'); } catch (e) { /* per-tab only */ }
+      if (greeted) buddyState.lastSpoke = Date.now();   // tips come after the usual quiet time on this page
+      else buddyState.pending = { wave: true, text: context === 'erp'
+        ? '안녕하세요, ERP 도우미예요! 저를 누르면 호선 진행, 블록 위치·탑재, 도크·안벽 계획을 찾아 드려요.'
+        : '안녕하세요, SIWS 도우미예요! 저를 누르면 호선 진행, 블록 위치·탑재, 도크·안벽 계획을 ERP에서 찾아 드려요.' };
+    }
     if (buddyState.hideAt && now > buddyState.hideAt && !buddyState.hover && !buddy.contains(document.activeElement)) buddyHush();
     var talking = !buddyBubble.hidden;
     var calm = now - buddyState.lastInteract > 10000;   // the user is not working the scene
@@ -1217,12 +1370,21 @@
       return;
     }
     if (since > 120000 && buddyState.tips < 6) {
-      var tip = BUDDY_TIPS[buddyState.tipIndex++ % BUDDY_TIPS.length];
+      var tips = twin ? BUDDY_TIPS : BUDDY_TIPS_ERP;
+      var tip = tips[buddyState.tipIndex++ % tips.length];
       buddyState.tips++;
       buddySay(tip.text, [tip.try ? { label: '해 보기', run: function () { open(); ask(tip.try); } }
+        : tip.open ? { label: '말 걸기', run: function () { open(); } }
         : { label: '물어보기', run: function () { open(); ask(tip.ask); } }]);
       return;
     }
+  }
+
+  // ERP: the page keeps room under its content so the standing guide does not cover the last rows. Portal pages are
+  // full-window layouts (map, control room): no padding there.
+  function buddyPad(on) {
+    if (context !== 'erp') return;
+    document.documentElement.classList.toggle('siws-ai-pad-buddy', !!on);
   }
 
   function buddyNote(text) {
@@ -1251,12 +1413,785 @@
     if (arrived) {
       sceneCard(bubble, 'arrived', '‘' + name + '’에 도착했습니다.' + (noDetail ? '' : ' 하이라이트와 상세 정보를 열었습니다.'), '카메라만 옮겼습니다. 재생 일자와 재생 상태는 그대로입니다.');
       setGuide('arrived', '‘' + name + '’에 도착했어요.' + (noDetail ? '' : ' 하이라이트와 상세 정보를 확인해 보세요.'));
-      if (!state.open) buddySay('‘' + name + '’에 도착했어요.' + (noDetail ? '' : ' 상세 정보를 열어 두었어요.'), null, true);
+      if (!state.open) buddySay('‘' + name + '’에 도착했어요.' + (noDetail ? '' : ' 상세 정보를 열어 두었어요.'),
+        [{ label: '대화 열기', run: function () { open(); } }], true);
     } else {
       sceneCard(bubble, 'failed', '‘' + name + '’' + josa(name, 'ro') + ' 이동하지 못했습니다.', reason || '');
       setGuide('fail', '이동하지 못했어요. ' + (reason || ''));
       if (!state.open) buddySay('‘' + name + '’' + josa(name, 'ro') + ' 이동하지 못했어요. 저를 누르면 이유를 볼 수 있어요.', null, true);
     }
+  }
+
+  // ------------------------------------------------------------------ console: guided flows the user steers with buttons
+  // Each flow asks one thing at a time with option buttons; a pick runs a fixed read-only lookup (/assistant/chat with
+  // `run`, no model) or a camera move the user pressed. Results come back as display blocks (KPI tiles, bars, a Gantt
+  // chart, tables) drawn below with DOM and inline SVG; all text goes in with textContent.
+
+  function icon(paths) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  }
+
+  var ICONS = {
+    assets: icon('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'),
+    plans: icon('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h4M8 17h7"/>'),
+    brief: icon('<path d="M4 20V10M10 20V5M16 20v-7M21 20H3"/>'),
+    ask: icon('<path d="M5 18l-1 3 4-2h9a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v9a3 3 0 0 0 1 2z"/><path d="M8 10h8M8 14h5"/>'),
+    Hull: icon('<path d="M3 15l2 4h14l2-4z"/><path d="M6 15V10h9l3 5M9 10V6h3v4"/>'),
+    Crane: icon('<path d="M6 21V4M6 4l13 2.5M6 8l4-4M16 6v7"/><path d="M14 13h4v2.5h-4zM3 21h6"/>'),
+    Facility: icon('<path d="M3 20h18M5 20V9l7-4 7 4v11M9 20v-6h6v6"/>'),
+    Vehicle: icon('<path d="M3 16V8h11v8M14 11h4l3 3v2h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
+    Block: icon('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'),
+    erection: icon('<path d="M3 20h18M5 20v-5h6v5M13 20V9h6v11M8 15v-5h7"/>'),
+    occupancy: icon('<path d="M4 6h9M8 12h11M5 18h8" stroke-width="3"/>'),
+    hulls: icon('<path d="M3 12h4l2-5 4 10 2-5h6"/>'),
+    cranes: icon('<path d="M6 21V4M6 4l13 2.5M6 8l4-4M16 6v7"/><path d="M14 13h4v2.5h-4zM3 21h6"/>'),
+    replay: icon('<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>')
+  };
+
+  var TABS = [
+    { key: 'features', label: '기능 찾기', note: 'SIWS 화면과 ERP 메뉴 바로가기' },
+    { key: 'assets', label: '야드 자산', note: '호선·크레인·도크·장비를 골라 바로 이동', twinOnly: true },
+    { key: 'plans', label: '계획 데스크', note: '탑재·점유·크레인 계획을 차트로' },
+    { key: 'brief', label: '현황 브리핑', note: '오늘의 리스크와 점유를 한눈에' },
+    { key: 'ask', label: '자유 질문', note: '문장으로 묻고 근거 데이터와 함께 답변' }
+  ];
+  var ASSET_KINDS = [
+    { key: 'Hull', label: '선박·호선', note: '건조 중인 호선과 대일정', unit: '척' },
+    { key: 'Crane', label: '크레인', note: '골리앗·지브·갠트리', unit: '대' },
+    { key: 'Facility', label: '도크·안벽·시설', note: '점유 일정과 위치', unit: '곳' },
+    { key: 'Vehicle', label: '운반 장비', note: '트랜스포터·지게차', unit: '대' },
+    { key: 'Block', label: '블록', note: '블록 번호로 찾기', unit: '개' }
+  ];
+  var PLAN_KINDS = [
+    { key: 'erection', label: '블록 탑재 계획', note: '기준·전망일과 검사 실적' },
+    { key: 'occupancy', label: '도크·안벽 점유', note: '예약·선석 배정 일정' },
+    { key: 'hulls', label: '호선 대일정·리스크', note: '전 호선 진척과 위험' },
+    { key: 'cranes', label: '크레인 작업 현황', note: '지브 크레인 계획 모의' },
+    { key: 'replay', label: '공용 계획 재생', note: '서버 시뮬레이션 시각·작업' }
+  ];
+  var ASK_EXAMPLES = twin
+    ? ['J안벽으로 이동해줘', '골리앗 크레인에 줌인해줘', '이번 주 탑재 계획과 합격 실적 알려줘', '지연 위험이 있는 호선과 진행 상황 알려줘']
+    : ['지연 위험이 있는 호선과 진행 상황 알려줘', '이번 주 탑재 계획과 합격 실적 알려줘', '오늘 도크 예약과 안벽 선석 배정 알려줘'];
+  var IDENT = /^[A-Za-z0-9_-]{1,48}$/;
+  var RISK_TONE = { '위험': 'bad', '주의': 'warn', '정상': 'ok' };
+  var tabBar = null;
+
+  function buildTabs() {
+    tabBar = el('div', 'siws-ai-tabs');
+    tabBar.setAttribute('role', 'toolbar');
+    tabBar.setAttribute('aria-label', '도우미 기능');
+    TABS.forEach(function (tab) {
+      if (tab.twinOnly && !twin) return;
+      var item = button('siws-ai-tab');
+      item.innerHTML = ICONS[tab.key] || ICONS.Facility;   // static markup only
+      item.appendChild(el('span', null, tab.label));
+      item.title = tab.note;
+      item.setAttribute('data-tab', tab.key);
+      press(item, function () { startFlow(tab.key); });
+      tabBar.appendChild(item);
+    });
+    return tabBar;
+  }
+
+  function markTab(key) {
+    if (!tabBar) return;
+    Array.prototype.forEach.call(tabBar.children, function (item) {
+      item.setAttribute('aria-current', item.getAttribute('data-tab') === key ? 'true' : 'false');
+    });
+  }
+
+  function startFlow(key) {
+    if (!available()) return;
+    markTab(key);
+    if (key === 'features') showFeatures(FEATURES);
+    else if (key === 'assets' && twin) flowAssets();
+    else if (key === 'plans') flowPlans();
+    else if (key === 'brief') flowBrief();
+    else flowAsk();
+  }
+
+  // The console home: one card per flow (twin welcome).
+  function homeCards() {
+    var grid = el('div', 'siws-ai-options siws-ai-options--home');
+    TABS.forEach(function (tab) {
+      if (tab.twinOnly && !twin) return;
+      grid.appendChild(optionButton({ label: tab.label, note: tab.note, icon: ICONS[tab.key] || ICONS.Facility }, function () { startFlow(tab.key); }));
+    });
+    return grid;
+  }
+
+  // An assistant step: a short question and its note; options() adds the buttons.
+  function stepCard(title, note) {
+    var bubble = addMessage('assistant', '');
+    bubble.className = 'siws-ai-msg siws-ai-msg--assistant siws-ai-step';
+    bubble.appendChild(el('b', 'siws-ai-step-title', title));
+    if (note) bubble.appendChild(el('span', 'siws-ai-step-note', note));
+    reveal(bubble);
+    return bubble;
+  }
+
+  function optionButton(item, run) {
+    var node = button('siws-ai-option');
+    if (item.icon) {
+      var mark = el('span', 'siws-ai-option-icon');
+      mark.innerHTML = item.icon;   // static markup only (ICONS)
+      node.appendChild(mark);
+    }
+    var body = el('span', 'siws-ai-option-body');
+    body.appendChild(el('span', 'siws-ai-option-label', item.label));
+    if (item.note) body.appendChild(el('small', null, item.note));
+    node.appendChild(body);
+    if (item.badge) {
+      var badge = el('em', 'siws-ai-option-badge', item.badge);
+      if (item.tone) badge.setAttribute('data-tone', item.tone);
+      node.appendChild(badge);
+    }
+    if (item.muted) node.setAttribute('data-muted', 'true');
+    node.title = [item.label, item.note].filter(Boolean).join(' · ');
+    press(node, run);
+    return node;
+  }
+
+  // Option buttons in a step. A one-time choice locks the step (the pick stays marked); `repeat` lists (assets,
+  // examples) stay pressable and mark the last pick.
+  function options(bubble, items, onPick, className, repeat) {
+    var list = el('div', className || 'siws-ai-options');
+    items.forEach(function (item) {
+      var node = optionButton(item, function () {
+        if (list.getAttribute('data-locked') === 'true') return;
+        if (!repeat) {
+          list.setAttribute('data-locked', 'true');
+          Array.prototype.forEach.call(list.children, function (other) { if (other !== node) other.disabled = true; });
+        }
+        Array.prototype.forEach.call(list.children, function (other) { other.removeAttribute('aria-pressed'); });
+        node.setAttribute('aria-pressed', 'true');
+        onPick(item);
+      });
+      list.appendChild(node);
+    });
+    bubble.appendChild(list);
+    reveal(bubble);
+    return list;
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function isoDay(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function addDays(d, n) { var copy = new Date(d.getTime()); copy.setDate(copy.getDate() + n); return copy; }
+  function clockNow() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+  // ---- 야드 자산: category → the scene's list → camera move + the ERP card for that object
+
+  function flowAssets() {
+    var step = stepCard('어떤 야드 자산을 볼까요?', '고르면 장면에 있는 목록을 보여 드려요. 항목을 누르면 카메라가 이동하고 ERP 현황을 함께 띄웁니다.');
+    options(step, ASSET_KINDS.map(function (kind) { return { label: kind.label, note: kind.note, icon: ICONS[kind.key], value: kind }; }),
+      function (item) {
+        addMessage('user', item.label);
+        if (item.value.key === 'Block') blockFinder();
+        else assetList(item.value);
+      }, 'siws-ai-options siws-ai-options--grid');
+  }
+
+  function assetList(kind) {
+    var generation = state.generation;
+    var step = stepCard(kind.label + ' 목록을 장면에서 가져오는 중…');
+    sceneCall({ op: 'list', query: kind.key }, function (reply, done) {
+      if (done) done();
+      if (generation !== state.generation) return;
+      var results = reply && reply.state === 'found' && Array.isArray(reply.results) ? reply.results : [];
+      var title = step.querySelector('.siws-ai-step-title');
+      if (!results.length) {
+        title.textContent = reply && reply.state === 'notready' ? '야드 장면이 아직 준비되지 않았어요.'
+          : reply && reply.state === 'timeout' ? '장면이 응답하지 않아요.' : '장면에 ' + kind.label + ' 항목이 없어요.';
+        step.appendChild(el('span', 'siws-ai-step-note', '잠시 후 위의 ‘야드 자산’을 다시 눌러 주세요.'));
+        return;
+      }
+      var visible = results.filter(function (r) { return r.available; }).length;
+      title.textContent = kind.label + ' ' + results.length + kind.unit;
+      step.appendChild(el('span', 'siws-ai-step-note', '화면에 보이는 ' + visible + kind.unit + ' · 누르면 카메라가 이동하고 ERP 현황을 띄워요'));
+
+      var filter = { kind: '', text: '' }, list = null;
+      function apply() {
+        Array.prototype.forEach.call(list.children, function (node, i) {
+          var r = results[i];
+          var hay = [r.title, r.id, r.kind, r.subtitle].join(' ').toLowerCase();
+          node.hidden = !!(filter.kind && r.kind !== filter.kind) || !!(filter.text && hay.indexOf(filter.text) < 0);
+        });
+      }
+      var kinds = [];
+      results.forEach(function (r) { if (r.kind && kinds.indexOf(r.kind) < 0) kinds.push(r.kind); });
+      if (kinds.length > 1) {
+        var chips = el('div', 'siws-ai-filter');
+        ['전체'].concat(kinds.slice(0, 8)).forEach(function (name, i) {
+          var chip = button('siws-ai-chip', name);
+          chip.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+          press(chip, function () {
+            filter.kind = i === 0 ? '' : name;
+            Array.prototype.forEach.call(chips.children, function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+            apply();
+          });
+          chips.appendChild(chip);
+        });
+        step.appendChild(chips);
+      }
+      if (results.length > 8) {
+        var row = el('div', 'siws-ai-inline');
+        var search = el('input');
+        search.type = 'search';
+        search.maxLength = 40;
+        search.placeholder = '이름·ID로 좁히기';
+        search.setAttribute('aria-label', kind.label + ' 목록 좁히기');
+        search.addEventListener('input', function () { filter.text = search.value.trim().toLowerCase(); apply(); });
+        row.appendChild(search);
+        step.appendChild(row);
+      }
+      list = options(step, results.map(function (r) {
+        return { label: r.title || r.id, note: [r.kind, r.id && r.id !== r.title ? r.id : ''].filter(Boolean).join(' · '),
+                 badge: r.available ? '' : '화면 밖', muted: !r.available, value: r };
+      }), function (item) { pickAsset(kind, item.value); }, 'siws-ai-options siws-ai-options--list', true);
+    }, 4000);
+  }
+
+  function pickAsset(kind, candidate) {
+    var name = candidate.title || candidate.id;
+    addMessage('user', name + ' 보기');
+    var move = addMessage('assistant', '');
+    if (!candidate.available) {
+      sceneCard(move, 'failed', '‘' + name + '’' + josa(name, 'eul') + ' 지금 화면에서 보여드릴 수 없습니다.', candidate.reason);
+    } else if (state.busy) {
+      sceneCard(move, 'failed', '다른 이동이 진행 중이에요. 끝난 뒤 다시 눌러 주세요.');
+    } else {
+      openCandidate(move, candidate.id || name, candidate, state.generation);   // a move the user pressed
+    }
+    var brief = assetBrief(kind.key, candidate);
+    if (brief) runTool(brief.tool, brief.args, name + ' · ' + brief.label, brief.next);
+  }
+
+  function hullNext(hull) {
+    return [
+      { label: '블록 탑재 계획', tool: 'erection_plan', args: { hull: hull }, title: hull + ' · 블록 탑재 계획' },
+      { label: '도크·안벽 배정', tool: 'yard_occupancy', args: { hull: hull }, title: hull + ' · 도크·안벽 점유' }
+    ];
+  }
+
+  // The ERP card for a picked object: what the read-only tools know about that ID.
+  function assetBrief(key, candidate) {
+    var id = String(candidate.id || '').toUpperCase();
+    if (!IDENT.test(id)) return null;
+    if (key === 'Hull' && SN_HULL.test(id)) return { tool: 'hull_status', args: { hull: id }, label: '대일정·리스크', next: hullNext(id) };
+    if (key === 'Crane') return { tool: 'crane_status', args: { equipment: id }, label: '작업 현황' };
+    if (key === 'Facility' && /도크|안벽|선석|피어/.test(String(candidate.kind || '') + String(candidate.title || '')))
+      return { tool: 'facility_schedule', args: { facility: id }, label: '점유 일정' };
+    if (key === 'Block' && SN_BLOCK.test(id)) return { tool: 'block_status', args: { block: id }, label: '위치·탑재' };
+    return null;
+  }
+
+  function blockFinder() {
+    var step = stepCard('블록 번호를 입력하세요', '예: SN2051-B101. 일부만 넣으면 후보를 보여 드려요.');
+    var form = el('form', 'siws-ai-inline');
+    form.noValidate = true;
+    var field = el('input');
+    field.type = 'text';
+    field.maxLength = 48;
+    field.placeholder = 'SN2051-B101';
+    field.setAttribute('aria-label', '블록 번호');
+    field.setAttribute('autocapitalize', 'characters');
+    var go = el('button', null, '찾기');
+    go.type = 'submit';
+    form.appendChild(field);
+    form.appendChild(go);
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var value = field.value.trim().toUpperCase();
+      if (!value || state.busy) return;
+      addMessage('user', value + ' 블록 보기');
+      moveRequest(null, value);   // the scene's own search: candidates or a direct move
+      if (SN_BLOCK.test(value)) runTool('block_status', { block: value }, value + ' · 위치·탑재');
+    });
+    step.appendChild(form);
+    if (!coarsePointer()) setTimeout(function () { field.focus(); }, 0);
+  }
+
+  // ---- 계획 데스크: plan → conditions → a lookup drawn as charts and tables
+
+  function flowPlans() {
+    var step = stepCard('어떤 계획을 볼까요?', '조건을 고르면 ERP에서 바로 조회해 그래프와 표로 보여 드려요. 모델 추론 없이 원본 데이터만 씁니다.');
+    options(step, PLAN_KINDS.map(function (kind) { return { label: kind.label, note: kind.note, icon: ICONS[kind.key], value: kind.key }; }),
+      function (item) {
+        addMessage('user', item.label);
+        var key = item.value;
+        if (key === 'erection') {
+          pickHull('어느 호선의 탑재 계획을 볼까요?', true, function (hull, hullLabel) {
+            pickPeriod(hull, function (range, label) {
+              var args = {};
+              if (hull) args.hull = hull;
+              Object.keys(range).forEach(function (k) { args[k] = range[k]; });
+              runTool('erection_plan', args, hullLabel + ' · 블록 탑재 계획 · ' + label, hull ? hullNext(hull).slice(1) : null);
+            });
+          });
+        } else if (key === 'occupancy') {
+          pickDay(function (choice) {
+            if (choice === 'hull') {
+              pickHull('어느 호선의 도크·안벽 배정을 볼까요?', false, function (hull) {
+                runTool('yard_occupancy', { hull: hull }, hull + ' · 도크·안벽 점유', [hullNext(hull)[0]]);
+              });
+            } else runTool('yard_occupancy', { day: choice.day }, choice.label + ' 도크·안벽 점유');
+          });
+        } else if (key === 'hulls') runTool('hull_status', {}, '전체 호선 · 대일정·리스크');
+        else if (key === 'cranes') runTool('crane_status', {}, '레일 지브 크레인 · 작업 현황');
+        else runTool('twin_replay', {}, '공용 계획 재생');
+      }, 'siws-ai-options siws-ai-options--grid');
+  }
+
+  function loadHulls(then) {
+    if (state.hulls && state.hullsFor === state.token) { then(state.hulls); return; }
+    var token = state.token;
+    fetch('/api/hull_overview?size=60', { headers: headers(false), credentials: 'same-origin', cache: 'no-store' })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        var rows = body && Array.isArray(body.rows) ? body.rows : [];
+        var hulls = rows.filter(function (r) { return r && typeof r.hull === 'string' && SN_HULL.test(r.hull); })
+          .map(function (r) { return { id: r.hull.toUpperCase(), type: typeof r.vessel_type === 'string' ? r.vessel_type : '', risk: typeof r.risk === 'string' ? r.risk : '' }; });
+        if (token === state.token && hulls.length) { state.hulls = hulls; state.hullsFor = token; }
+        then(hulls);
+      });
+  }
+
+  function pickHull(title, allowAll, then) {
+    var step = stepCard(title, '호선 목록을 불러오는 중…');
+    loadHulls(function (hulls) {
+      var note = step.querySelector('.siws-ai-step-note');
+      note.textContent = hulls.length ? 'ERP에 등록된 호선 ' + hulls.length + '척 · 리스크가 있는 호선은 표시해 두었어요'
+        : '호선 목록을 읽지 못했어요(권한 또는 연결). 번호를 직접 입력해 주세요.';
+      var items = (allowAll ? [{ label: '전체 호선', note: '모든 호선', value: '' }] : []).concat(hulls.slice(0, 40).map(function (h) {
+        return { label: h.id, note: h.type, value: h.id, badge: h.risk && h.risk !== '정상' ? h.risk : '', tone: RISK_TONE[h.risk] };
+      }));
+      var list = options(step, items, function (item) { addMessage('user', item.label); then(item.value, item.label); }, 'siws-ai-options siws-ai-options--chips');
+      if (!hulls.length) {
+        var form = el('form', 'siws-ai-inline');
+        form.noValidate = true;
+        var field = el('input');
+        field.type = 'text';
+        field.maxLength = 12;
+        field.placeholder = 'SN2051';
+        field.setAttribute('aria-label', '호선 번호');
+        var go = el('button', null, '선택');
+        go.type = 'submit';
+        form.appendChild(field);
+        form.appendChild(go);
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+          var value = field.value.trim().toUpperCase();
+          if (!SN_HULL.test(value) || list.getAttribute('data-locked') === 'true') return;
+          list.setAttribute('data-locked', 'true');
+          form.remove();
+          addMessage('user', value);
+          then(value, value);
+        });
+        step.appendChild(form);
+      }
+    });
+  }
+
+  function pickPeriod(hull, then) {
+    var now = new Date();
+    var monday = addDays(now, -((now.getDay() + 6) % 7));
+    var items = [
+      { label: '오늘', note: isoDay(now), value: { day: isoDay(now), days: 1 } },
+      { label: '이번 주', note: isoDay(monday).slice(5) + ' ~ ' + isoDay(addDays(monday, 6)).slice(5), value: { day: isoDay(monday), days: 7 } },
+      { label: '다음 주', note: isoDay(addDays(monday, 7)).slice(5) + ' ~ ' + isoDay(addDays(monday, 13)).slice(5), value: { day: isoDay(addDays(monday, 7)), days: 7 } },
+      { label: '앞으로 2주', note: isoDay(now).slice(5) + '부터', value: { day: isoDay(now), days: 14 } }
+    ];
+    if (hull) items.push({ label: '전체 기간', note: '호선의 모든 계획', value: {} });
+    var step = stepCard('기간을 고르세요', '탑재 계획은 전망일(forecast) 기준으로, 검사 실적은 탑재일 기준으로 찾아요.');
+    options(step, items, function (item) { addMessage('user', item.label); then(item.value, item.label); }, 'siws-ai-options siws-ai-options--chips');
+  }
+
+  function pickDay(then) {
+    var now = new Date();
+    var step = stepCard('어느 날 기준으로 볼까요?', '그날 사용 중인 도크 예약과 선석 배정을 간트 차트로 보여 드려요.');
+    options(step, [
+      { label: '오늘', note: isoDay(now), value: { day: isoDay(now), label: '오늘' } },
+      { label: '내일', note: isoDay(addDays(now, 1)), value: { day: isoDay(addDays(now, 1)), label: '내일' } },
+      { label: '1주 뒤', note: isoDay(addDays(now, 7)), value: { day: isoDay(addDays(now, 7)), label: isoDay(addDays(now, 7)) } },
+      { label: '호선별로 보기', note: '한 호선의 전체 일정', value: 'hull' }
+    ], function (item) { addMessage('user', item.label); then(item.value); }, 'siws-ai-options siws-ai-options--chips');
+  }
+
+  // The navigation agent maps explicit screen requests to existing SIWS entry points.
+  // A data question that does not match a screen name still goes through the usual chat.
+  var FEATURES = [
+    { label: '포털 홈', url: '/', aliases: ['포털', '포털홈', '홈'] },
+    { label: '생산 관제', url: '/control', aliases: ['생산관제', '간트차트', '주간간트'] },
+    { label: '장비 모니터링', url: '/equipment/', aliases: ['장비모니터링', '장비관제', '장비모니터'] },
+    { label: '야드 셔틀', url: '/shuttle/', aliases: ['야드셔틀', '셔틀', '통근버스', '셔틀시간표', '배차시간표'] },
+    { label: '조선소 디지털 트윈', url: '/twin/', aliases: ['조선소디지털트윈', '디지털트윈', '트윈', '3d야드'] },
+    { label: '조선소 지도', url: '/map/', aliases: ['조선소지도', '야드지도', '시설지도'] },
+    { label: '조선 공정 가이드', url: '/process-guide/', aliases: ['조선공정가이드', '공정가이드'] },
+    { label: '생산관리 ERP', url: '/erp/', aliases: ['생산관리erp', 'erp'] },
+    { label: 'ERP · 구매요청', route: 'purchase_requests', aliases: ['구매요청', '구매신청'] },
+    { label: 'ERP · 발주', route: 'purchase_orders', aliases: ['발주', '구매발주'] },
+    { label: 'ERP · 입고·검수', route: 'goods_receipts', aliases: ['입고', '자재입고', '입고검수'] },
+    { label: 'ERP · 자재 출고', route: 'issues', aliases: ['출고', '자재출고'] },
+    { label: 'ERP · 창고 재고', route: 'warehouse_stock', aliases: ['창고재고', '재고'] },
+    { label: 'ERP · 작업지시', route: 'orders', aliases: ['작업지시', '생산작업지시'] },
+    { label: 'ERP · 생산 실적·검사', route: 'production_results', aliases: ['생산실적', '실적검사', '작업실적'] },
+    { label: 'ERP · 의장 작업 패키지', route: 'outfit_works', aliases: ['의장관리', '의장작업', '의장작업패키지'] },
+    { label: 'ERP · 탑재 계획', route: 'erection_plans', aliases: ['탑재계획', '블록탑재계획'] },
+    { label: 'ERP · 부적합(NCR)', route: 'ncrs', aliases: ['ncr', '부적합', '부적합관리'] },
+    { label: 'ERP · 도크 점유 예약', route: 'dock_bookings', aliases: ['도크예약', '도크점유예약'] },
+    { label: 'ERP · 선석 배정', route: 'berth_assignments', aliases: ['선석배정', '안벽배정'] }
+  ];
+
+  function findFeature(message) {
+    var name = message.normalize('NFKC').toLowerCase().replace(/[\s!?.,·]/g, '')
+      .replace(/^(?:기능찾기|메뉴찾기|메뉴|화면)[:：]?/, '')
+      .replace(/(?:을|를|으로|로|은|는)?(?:어디에서(?:해요|해)?|어디서(?:해요|해)?|어디(?:야|있어|있나요)?|열어(?:줘|주세요)?|찾아(?:줘|주세요)?|이동(?:해줘|해주세요)?|보여(?:줘|주세요)?)$/, '')
+      .replace(/(?:화면|메뉴|탭)$/, '');
+    return FEATURES.find(function (feature) { return feature.aliases.includes(name); });
+  }
+
+  function showFeatures(features) {
+    var single = features.length === 1;
+    var step = stepCard(single ? features[0].label : '기능 찾기',
+      single ? '바로가기를 눌러 해당 화면을 여세요.' : '화면을 고르거나 “입고 어디서 해?”처럼 물어보세요.');
+    var direct = features.filter(function (feature) { return feature.url; });
+    addSources(step, direct, '화면 바로가기', true);
+    reveal(step);
+    var erpFeatures = features.filter(function (feature) { return feature.route; });
+    if (!erpFeatures.length) return;
+    var generation = state.generation;
+    fetch('/api/me', { headers: headers(false), cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('permissions');
+        return response.json();
+      })
+      .then(function (account) {
+        if (generation !== state.generation || !step.isConnected) return;
+        var allowed = Array.isArray(account.routes) ? account.routes : [];
+        var links = erpFeatures.filter(function (feature) { return allowed.includes(feature.route); })
+          .map(function (feature) { return { label: feature.label, url: '/erp/#open=' + feature.route }; });
+        if (links.length && context === 'portal' && !single) {
+          var menus = el('details', 'siws-ai-feature-menus');
+          menus.appendChild(el('summary', null, 'ERP 세부 메뉴 (' + links.length + ')'));
+          addSources(menus, links, null, true);
+          step.appendChild(menus);
+        } else if (links.length) {
+          addSources(step, links, 'ERP 바로가기', true);
+        } else {
+          step.appendChild(el('span', 'siws-ai-step-note', single ? '이 계정에 해당 ERP 메뉴의 조회 권한이 없습니다.' : '이 계정에서 열 수 있는 ERP 메뉴가 없습니다.'));
+        }
+      })
+      .catch(function () {
+        if (generation !== state.generation || !step.isConnected) return;
+        step.appendChild(el('span', 'siws-ai-step-note', 'ERP 메뉴 권한을 확인하지 못했습니다.'));
+      });
+  }
+
+  // ---- 현황 브리핑 and 자유 질문
+
+  function flowBrief() {
+    var today = isoDay(new Date());
+    stepCard('현황 브리핑 · ' + today, '호선 리스크, 오늘의 도크·안벽 점유, 크레인 작업을 한 번에 조회해요.');
+    runTool('hull_status', {}, '호선 대일정·리스크');
+    runTool('yard_occupancy', { day: today }, '오늘 도크·안벽 점유');
+    runTool('crane_status', {}, '크레인 작업 현황');
+  }
+
+  function flowAsk() {
+    var step = stepCard('자유롭게 물어보세요', '아래 입력창에 문장으로 쓰면 ERP를 조회해 답하고, 근거 데이터를 차트와 표로 붙여 드려요. 로컬 모델이라 30초 안팎 걸릴 수 있어요.');
+    options(step, ASK_EXAMPLES.map(function (text) { return { label: text, value: text }; }), function (item) { ask(item.value); },
+      'siws-ai-options siws-ai-options--chips', true);
+    if (!coarsePointer()) input.focus();
+  }
+
+  // ---- a fixed lookup and its result card
+
+  function runTool(tool, args, title, next) {
+    var generation = state.generation;
+    var card = addMessage('assistant', '');
+    card.className = 'siws-ai-msg siws-ai-msg--assistant siws-ai-card';
+    var head = el('div', 'siws-ai-card-head');
+    head.appendChild(el('b', null, title));
+    var tag = el('span', 'siws-ai-card-tag', 'ERP 조회 중');
+    head.appendChild(tag);
+    card.appendChild(head);
+    var body = el('div', 'siws-ai-card-body');
+    body.appendChild(el('div', 'siws-ai-skeleton'));
+    card.appendChild(body);
+    card.setAttribute('aria-busy', 'true');
+    reveal(card);
+    setGuide('think');
+    function again() {
+      if (generation !== state.generation) return;
+      card.remove();
+      runTool(tool, args, title, next);
+    }
+    var controller = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) controller.abort(); }, 20000);
+    fetch('/assistant/chat', {
+      method: 'POST',
+      headers: headers(true),
+      credentials: 'same-origin',
+      body: JSON.stringify({ message: title.slice(0, 200), history: [], context: context, run: { tool: tool, arguments: args || {} } }),
+      signal: controller ? controller.signal : undefined
+    })
+      .then(function (response) {
+        return response.json().catch(function () { return null; }).then(function (reply) {
+          if (!response.ok) {
+            var failure = new Error(errorText(response.status, reply));
+            failure.status = response.status;
+            throw failure;
+          }
+          if (!reply || !Array.isArray(reply.views)) throw new Error('응답 형식이 올바르지 않습니다.');
+          return reply;
+        });
+      })
+      .then(function (reply) {
+        if (generation !== state.generation) return;
+        body.textContent = '';
+        tag.textContent = 'ERP 원본 · ' + clockNow();
+        reply.views.forEach(function (shown) { renderBlocks(body, shown && shown.blocks); });
+        if (reply.answer) body.appendChild(el('p', 'siws-ai-card-text', reply.answer));
+        addSources(card, reply.sources);
+        var actions = el('div', 'siws-ai-actions');
+        (next || []).forEach(function (step) {
+          var go = button('siws-ai-action', step.label);
+          press(go, function () { addMessage('user', step.title || step.label); runTool(step.tool, step.args, step.title || step.label, step.next); });
+          actions.appendChild(go);
+        });
+        var refresh = button('siws-ai-action siws-ai-action--quiet', '새로 고침');
+        press(refresh, again);
+        actions.appendChild(refresh);
+        card.appendChild(actions);
+        setGuide('answer', '‘' + title + '’ 결과예요. 표와 그래프는 ERP 원본 그대로예요.');
+      })
+      .catch(function (error) {
+        if (generation !== state.generation) return;
+        var text = error && error.name === 'AbortError' ? 'ERP 조회가 20초 안에 끝나지 않았습니다.'
+          : error instanceof TypeError ? '도우미 서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.'
+          : (error && error.message) || '알 수 없는 오류가 발생했습니다.';
+        body.textContent = '';
+        tag.textContent = '조회 실패';
+        tone(body.appendChild(el('div', 'siws-ai-note', text)), 'bad');
+        if (!error || (error.status !== 401 && error.status !== 403 && error.status !== 422)) {
+          var retry = button('siws-ai-retry', '다시 시도');
+          press(retry, again);
+          body.appendChild(retry);
+        }
+        setGuide('fail', '조회하지 못했어요. ' + text);
+      })
+      .then(function () {
+        clearTimeout(timer);
+        card.removeAttribute('aria-busy');
+        if (generation !== state.generation) return;
+        if (card === log.lastElementChild) reveal(card);
+        // Phones close the panel while the camera moves: the guide says the card is ready, one press opens it.
+        if (!state.open) buddySay('‘' + title + '’ 결과를 정리해 두었어요.', [{ label: '결과 보기', run: function () { open(); } }], true);
+      });
+  }
+
+  // ------------------------------------------------------------------ display blocks (from the server's views.py)
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, String(attrs[key])); });
+    return node;
+  }
+
+  function tone(node, value) {
+    if (value && /^(ok|warn|bad|info|plan|done)$/.test(value)) node.setAttribute('data-tone', value);
+    return node;
+  }
+
+  function str(value) { return value == null ? '' : String(value); }
+  function clip(value, max) { return value.length > max ? value.slice(0, Math.max(1, max - 1)) + '…' : value; }
+
+  function renderBlocks(container, blocks) {
+    (Array.isArray(blocks) ? blocks : []).forEach(function (block) {
+      if (!block || typeof block !== 'object') return;
+      var node = block.type === 'kpis' ? kpiBlock(block) : block.type === 'bars' ? barBlock(block)
+        : block.type === 'gantt' ? ganttBlock(block) : block.type === 'table' ? tableBlock(block)
+        : block.type === 'note' ? tone(el('div', 'siws-ai-note', str(block.text)), block.tone) : null;
+      if (node) container.appendChild(node);
+    });
+  }
+
+  function titled(block, node) {
+    var wrap = el('div', 'siws-ai-block');
+    if (block.title) wrap.appendChild(el('span', 'siws-ai-block-title', str(block.title)));
+    wrap.appendChild(node);
+    return wrap;
+  }
+
+  function kpiBlock(block) {
+    var grid = el('div', 'siws-ai-kpis');
+    (block.items || []).slice(0, 8).forEach(function (item) {
+      if (!item) return;
+      var tile = tone(el('div', 'siws-ai-kpi'), item.tone);
+      tile.appendChild(el('span', null, str(item.label)));
+      tile.appendChild(el('b', null, str(item.value)));
+      if (item.note) tile.appendChild(el('small', null, str(item.note)));
+      grid.appendChild(tile);
+    });
+    return grid;
+  }
+
+  function barBlock(block) {
+    var items = (block.items || []).filter(function (i) { return i && typeof i.value === 'number' && isFinite(i.value); });
+    if (!items.length) return null;
+    var shown = items.slice(0, 16);
+    var top = Math.max.apply(null, shown.map(function (i) { return i.max || i.value; }).concat([1]));
+    var grid = el('div', 'siws-ai-bars');
+    grid.setAttribute('role', 'list');
+    shown.forEach(function (item) {
+      var whole = item.max > 0 ? item.max : top;
+      var label = el('span', 'siws-ai-bar-label', str(item.label));
+      label.title = str(item.label) + (item.note ? ' · ' + item.note : '');
+      var track = el('div', 'siws-ai-bar-track');
+      var fill = tone(el('div', 'siws-ai-bar-fill'), item.tone || 'info');
+      fill.style.width = Math.max(0, Math.min(100, item.value * 100 / whole)) + '%';
+      track.appendChild(fill);
+      var value = el('span', 'siws-ai-bar-value', item.max > 0
+        ? item.value + '/' + item.max + ' · ' + Math.round(item.value * 100 / item.max) + '%'
+        : item.value + (block.unit ? ' ' + block.unit : ''));
+      track.setAttribute('role', 'listitem');
+      track.setAttribute('aria-label', str(item.label) + ' ' + value.textContent);
+      grid.appendChild(label);
+      grid.appendChild(track);
+      grid.appendChild(value);
+    });
+    var wrap = titled(block, grid);
+    if (items.length > shown.length) wrap.appendChild(el('div', 'siws-ai-block-foot', '외 ' + (items.length - shown.length) + '개'));
+    return wrap;
+  }
+
+  function dayNumber(value) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(str(value));
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : NaN;
+  }
+
+  function dayLabel(n) {
+    var d = new Date(n * 864e5);
+    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate();
+  }
+
+  // Gantt tones: ok = in use now, plan = coming (outlined), done = over (dimmed); same colours as the table dots.
+  function ganttPaint(t) {
+    var color = /^(ok|warn|bad|plan|done)$/.test(t) ? 'var(--tone-' + t + ')' : 'var(--tone-info)';
+    return { color: color, opacity: t === 'plan' ? 0.35 : t === 'done' ? 0.55 : 0.9, stroke: t === 'plan' };
+  }
+
+  function ganttBlock(block) {
+    var start = dayNumber(block.start), end = dayNumber(block.end), today = dayNumber(block.today);
+    var rows = (block.rows || []).filter(function (r) { return r && Array.isArray(r.bars); });
+    var shown = rows.slice(0, 14);
+    if (isNaN(start) || isNaN(end) || end < start || !shown.length) return null;
+    var W = 360, L = 96, R = 4, TOP = 26, ROW = 20, span = end - start + 1, H = TOP + shown.length * ROW + 2;
+    function x(d) { return L + (d - start) / span * (W - L - R); }
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', preserveAspectRatio: 'xMinYMin meet' });
+    svg.setAttribute('aria-label', str(block.title) + ': ' + shown.length + '개 위치, ' + block.start + '부터 ' + block.end + '까지');
+    var step = [1, 2, 7, 14, 30, 61, 92, 183].filter(function (s) { return span / s <= 6; })[0] || 365;
+    for (var d = start; d <= end; d += step) {
+      if (x(d) > W - 24) break;   // no room for the date label at the right edge
+      svg.appendChild(svgEl('line', { x1: x(d), x2: x(d), y1: TOP - 4, y2: H, 'class': 'siws-ai-gantt-grid' }));
+      var tick = svgEl('text', { x: x(d) + 2, y: 10, 'font-size': 8.5 });
+      tick.textContent = dayLabel(d);
+      svg.appendChild(tick);
+    }
+    shown.forEach(function (row, i) {
+      var y = TOP + i * ROW;
+      if (i % 2 === 0) svg.appendChild(svgEl('rect', { x: 0, y: y, width: W, height: ROW, 'class': 'siws-ai-gantt-band' }));
+      var label = svgEl('text', { x: 2, y: y + ROW / 2 + 3, 'font-size': 9, 'class': 'siws-ai-gantt-row' });
+      label.textContent = clip(str(row.label), 15);
+      svg.appendChild(label);
+      row.bars.slice(0, 16).forEach(function (bar) {
+        var s = dayNumber(bar.start), e = dayNumber(bar.end);
+        if (isNaN(s)) return;
+        if (isNaN(e) || e < s) e = s;
+        if (e < start || s > end) return;
+        var x0 = x(Math.max(s, start)), w = Math.max(2, x(Math.min(e, end) + 1) - x0);
+        var paint = ganttPaint(bar.tone);
+        var rect = svgEl('rect', { x: x0, y: y + 4, width: w, height: ROW - 8, rx: 3 });
+        rect.style.fill = paint.color;
+        rect.style.fillOpacity = paint.opacity;
+        if (paint.stroke) { rect.style.stroke = paint.color; rect.style.strokeWidth = '1'; }
+        var tip = svgEl('title');
+        tip.textContent = str(bar.label) + ' · ' + str(bar.start) + ' ~ ' + str(bar.end);
+        rect.appendChild(tip);
+        svg.appendChild(rect);
+        if (w > 24 && bar.label) {
+          var text = svgEl('text', { x: x0 + 3, y: y + ROW / 2 + 3, 'font-size': 8.5, 'class': 'siws-ai-gantt-label' });
+          text.textContent = clip(str(bar.label), Math.max(2, Math.floor(w / 5.4)));
+          svg.appendChild(text);
+        }
+      });
+    });
+    if (!isNaN(today) && today >= start && today <= end) {
+      var tx = x(today + 0.5);
+      svg.appendChild(svgEl('line', { x1: tx, x2: tx, y1: TOP - 6, y2: H, 'class': 'siws-ai-gantt-today' }));
+      var mark = svgEl('text', { x: tx + 2, y: TOP - 8, 'font-size': 8.5, 'class': 'siws-ai-gantt-now' });
+      mark.textContent = '오늘';
+      svg.appendChild(mark);
+    }
+    var box = el('div', 'siws-ai-gantt');
+    box.appendChild(svg);
+    var legend = el('div', 'siws-ai-legend');
+    [['ok', '사용 중'], ['plan', '예정'], ['done', '종료']].forEach(function (pair) {
+      var item = el('span');
+      var swatch = el('i');
+      var paint = ganttPaint(pair[0]);
+      swatch.style.background = paint.color;
+      swatch.style.opacity = String(Math.max(paint.opacity, 0.5));
+      item.appendChild(swatch);
+      item.appendChild(document.createTextNode(pair[1]));
+      legend.appendChild(item);
+    });
+    box.appendChild(legend);
+    var wrap = titled(block, box);
+    if (rows.length > shown.length) wrap.appendChild(el('div', 'siws-ai-block-foot', '외 ' + (rows.length - shown.length) + '개 위치는 표에서 확인하세요'));
+    return wrap;
+  }
+
+  function tableBlock(block) {
+    var columns = (block.columns || []).filter(function (c) { return c && c.key; }).slice(0, 7);
+    var rows = (block.rows || []).filter(function (r) { return r && typeof r === 'object'; });
+    if (!columns.length || !rows.length) return null;
+    var box = el('div', 'siws-ai-table');
+    var table = el('table');
+    var head = el('thead');
+    var line = el('tr');
+    function align(cell, column) {
+      if (column.align === 'end') cell.style.textAlign = 'right';
+      else if (column.align === 'center') cell.style.textAlign = 'center';
+    }
+    columns.forEach(function (column) {
+      var th = el('th', null, str(column.label));
+      th.scope = 'col';
+      align(th, column);
+      line.appendChild(th);
+    });
+    head.appendChild(line);
+    table.appendChild(head);
+    var body = el('tbody');
+    rows.forEach(function (row, i) {
+      var tr = el('tr');
+      columns.forEach(function (column, j) {
+        var td = el('td');
+        if (j === 0 && Array.isArray(block.tones) && block.tones[i]) td.appendChild(tone(el('span', 'siws-ai-dot'), block.tones[i]));
+        td.appendChild(document.createTextNode(str(row[column.key])));
+        align(td, column);
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    box.appendChild(table);
+    var wrap = titled(block, box);
+    if (block.total > rows.length) wrap.appendChild(el('div', 'siws-ai-block-foot', '전체 ' + block.total + '건 중 ' + rows.length + '건 · 전체는 출처에서 확인하세요'));
+    return wrap;
   }
 
   // ------------------------------------------------------------------ open / close / layout / keys
@@ -1303,7 +2238,7 @@
       launch.setAttribute('aria-expanded', 'true');
       layout();
       loadSamples();
-      if (twin && !state.busy && log.querySelector('.siws-ai-welcome')) renderWelcome();   // quiet toggle, samples
+      if (companion && !state.busy && log.querySelector('.siws-ai-welcome')) renderWelcome();   // quiet toggle, samples
       if (twin) {
         refreshReplay();
         clearInterval(state.replayTimer);
@@ -1337,6 +2272,7 @@
     if (context === 'twin' && canvas) canvas.focus();
     else if (back && back.focus && back !== document.body && document.contains(back)) back.focus();
     else if (launch && !launch.hidden) launch.focus();
+    else if (buddy && !twin) buddy.querySelector('button').focus({ preventScroll: true });
   }
 
   // Keys typed in the panel never reach Unity (it listens on the window and swallows them) or the host page's own
@@ -1369,7 +2305,7 @@
   }
 
   function trapTab(event) {
-    var items = Array.prototype.filter.call(panel.querySelectorAll('button, a[href], textarea'), function (node) {
+    var items = Array.prototype.filter.call(panel.querySelectorAll('button, a[href], textarea, input'), function (node) {
       return !node.disabled && node.offsetParent !== null;
     });
     if (!items.length) return;
@@ -1390,6 +2326,8 @@
       state.model = '';
       state.samples = {};
       state.samplesFor = null;
+      state.hulls = null;
+      state.hullsFor = null;
       reset();
       checkHealth();
     } else if (root) {
@@ -1429,8 +2367,8 @@
     }
     checkHealth();
     setInterval(watch, 1500);
-    if (twin) {
-      setInterval(function () { if (available() && !document.hidden && !state.open) refreshReplay(); }, 2000);
+    if (twin) setInterval(function () { if (available() && !document.hidden && !state.open) refreshReplay(); }, 2000);
+    if (companion) {
       setInterval(buddyTick, 1000);
       ['pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(function (type) {
         window.addEventListener(type, function (event) {

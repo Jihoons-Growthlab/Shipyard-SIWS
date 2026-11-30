@@ -14,7 +14,7 @@
 
 프로젝트 루트에서 Claude Code를 새로 시작한 뒤 /hooks에서 등록된 훅을 확인한다. /siws-check로 변경 범위 검사를 요청하고 /siws-audit로 지침 중복을 점검한다. 실행한 명령과 실제 결과를 함께 보고하도록 구성했다.
 
-기존 루트 CLAUDE.md는 짧아서 필요한 프로젝트 규칙을 유지했다. Unity의 생성 파일 규칙과 공용 패키지 안내는 하위 CLAUDE.md에 유지한다.
+루트와 Unity의 `CLAUDE.md`는 같은 폴더의 `AGENTS.md`를 가져온다. 공통 규칙은 `AGENTS.md`에만 수정한다. Unity 작업 절차와 개발 가이드는 관련 작업에서 필요한 절만 읽는다. `@AGENTS.md` import는 본문을 컨텍스트에 포함하므로, 파일 중복을 줄이는 변경이다. 실제 로드 파일은 새 Claude 세션의 `/memory`에서 확인한다. [Claude Code 메모리](https://code.claude.com/docs/en/memory#import-additional-files)
 
 ## 검사 동작과 범위
 

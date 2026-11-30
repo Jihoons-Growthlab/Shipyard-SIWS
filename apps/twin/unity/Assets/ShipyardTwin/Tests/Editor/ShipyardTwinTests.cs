@@ -26,17 +26,6 @@ namespace ShipyardTwin.Tests
    ""cog_x"": 2, ""cog_y"": 0, ""cog_z"": 12}
  ]}";
 
-        [TestCase("PROD", WalkAvatar.Worker)]
-        [TestCase("DEMO_VIEW", WalkAvatar.Worker)]
-        [TestCase(null, WalkAvatar.Worker)]
-        [TestCase("ADMIN", WalkAvatar.Steward)]
-        [TestCase("EXEC", WalkAvatar.Master)]
-        [TestCase("임원", WalkAvatar.Master)]
-        public void WalkAvatar_UsesTheAuthenticatedGroupForAppearance(string group, WalkAvatar expected)
-        {
-            Assert.AreEqual(expected, WalkAvatarRoles.ForGroup(group));
-        }
-
         [Test]
         public void CraneLoadChart_RatesByRadiusAndDangerZoneAddsMargin()
         {

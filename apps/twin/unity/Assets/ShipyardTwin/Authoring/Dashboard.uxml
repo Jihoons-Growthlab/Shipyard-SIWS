@@ -246,28 +246,24 @@
             <ui:VisualElement name="walk-knob" class="tw-walk-knob" picking-mode="Ignore" />
         </ui:VisualElement>
 
-        <!-- Walk pace (DashboardShellView → OrbitCameraRig.SetWalkPace): only while walking, under the 걸어보기/지도 시점 button -->
+        <!-- Walk bar: only while walking, under the 걸어보기/지도 시점 button; holds the character toggle (no pace choice) -->
         <ui:VisualElement name="walk-pace" class="tw-walk-pace">
-            <ui:Label text="속도" class="tw-walk-pace-label" picking-mode="Ignore" />
-            <ui:Button name="walk-pace-slow" text="느리게" class="tw-pace-button" tooltip="느리게 걷기" />
-            <ui:Button name="walk-pace-normal" text="보통" class="tw-pace-button tw-pace-button--on" tooltip="보통 걸음 (기본)" />
-            <ui:Button name="walk-pace-fast" text="빠르게" class="tw-pace-button" tooltip="빠르게 걷기" />
-            <ui:Button name="walk-avatar-toggle" text="일꾼" class="tw-avatar-toggle" tooltip="캐릭터 선택 (관리자)" />
+            <ui:Button name="walk-avatar-toggle" text="사원" class="tw-avatar-toggle" tooltip="캐릭터 선택" />
         </ui:VisualElement>
-        <!-- Character (admin only while walking; DashboardShellView → OrbitCameraRig.SetWalkAvatar): folds after a choice -->
+        <!-- Character preset while walking (display only; DashboardShellView → OrbitCameraRig.SetWalkAvatar): folds after a choice -->
         <ui:VisualElement name="walk-avatar-menu" class="gl-panel tw-avatar-menu">
             <ui:Label text="캐릭터 선택" class="tw-avatar-menu-title" picking-mode="Ignore" />
-            <ui:Button name="walk-avatar-worker" class="tw-avatar-option" tooltip="누더기 작업복의 일꾼">
-                <ui:Label text="일꾼" class="tw-avatar-option-name" picking-mode="Ignore" />
-                <ui:Label text="누더기 작업복 · 지게" class="tw-avatar-option-text" picking-mode="Ignore" />
+            <ui:Button name="walk-avatar-worker" class="tw-avatar-option" tooltip="머리띠와 해진 삼베옷의 사원">
+                <ui:Label text="사원" class="tw-avatar-option-name" picking-mode="Ignore" />
+                <ui:Label text="해진 삼베옷 · 걷기 · 달리기" class="tw-avatar-option-text" picking-mode="Ignore" />
             </ui:Button>
-            <ui:Button name="walk-avatar-steward" class="tw-avatar-option" tooltip="단정한 중인 복장">
-                <ui:Label text="중인" class="tw-avatar-option-name" picking-mode="Ignore" />
-                <ui:Label text="단정한 도포 · 장부" class="tw-avatar-option-text" picking-mode="Ignore" />
+            <ui:Button name="walk-avatar-steward" class="tw-avatar-option" tooltip="사원 등에 올라타 동전을 매단 관리자">
+                <ui:Label text="관리자" class="tw-avatar-option-name" picking-mode="Ignore" />
+                <ui:Label text="사원 등에 탑승 · 동전 낚싯대" class="tw-avatar-option-text" picking-mode="Ignore" />
             </ui:Button>
-            <ui:Button name="walk-avatar-master" class="tw-avatar-option" tooltip="은발·수염의 노년 무림고수">
-                <ui:Label text="무림고수" class="tw-avatar-option-name" picking-mode="Ignore" />
-                <ui:Label text="은발 · 수염 · 지팡이" class="tw-avatar-option-text" picking-mode="Ignore" />
+            <ui:Button name="walk-avatar-master" class="tw-avatar-option" tooltip="사원 둘이 끄는 마차의 상석에 앉은 임원">
+                <ui:Label text="임원" class="tw-avatar-option-name" picking-mode="Ignore" />
+                <ui:Label text="마차 상석 · 관리자 채찍 · 돈다발" class="tw-avatar-option-text" picking-mode="Ignore" />
             </ui:Button>
         </ui:VisualElement>
 

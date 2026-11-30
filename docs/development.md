@@ -13,6 +13,8 @@
 | Unity Twin | macOS 앱 또는 Unity Play Mode | ERP 8001에 접속 |
 | 실험용 ERP | 8031 | 이전 벤치마크용 포트, 일반 실행은 8001 |
 
+PostgreSQL·Redis·InfluxDB·Ollama는 다른 PC에 둘 수 있다. 이때 포트는 같고 주소만 그 PC의 Tailscale IP가 된다([데이터·추론 서버 분리](#데이터추론-서버-분리)).
+
 ## 최초 한 번
 
 저장소 루트에서 실행한다.
@@ -106,3 +108,61 @@ git push -u origin integration/monorepo
 - 이동 규칙: 포털 지도, 수집기, Twin이 같은 규칙을 쓴다([연동 기준](../shared/contracts/README.md)의 레일 주행 크레인).
 
 포털은 `GET /equipment/observations/{crane|heavy|vehicle}`에 로그인 토큰을 받아 최신 관측값을 반환한다. 관측값의 `source=simulation`은 서버 모의 데이터임을 뜻한다.
+
+## 데이터·추론 서버 분리
+
+개발 Mac의 디스크를 아끼려고 상태를 가진 서비스(PostgreSQL·Redis·InfluxDB·Ollama)를 다른 PC에 둔다. 코드를 자주 고치는 ERP·Portal·챗봇·Unity는 Mac에 남긴다. 두 기기는 Tailscale로 연결하고, 서버 PC의 포트는 Tailscale 주소에서만 연다.
+
+| 위치 | 실행하는 것 |
+| --- | --- |
+| 개발 Mac | ERP 8001, Portal 8080, 챗봇 8787, Unity |
+| 서버 PC (Windows, Docker Desktop + WSL2) | PostgreSQL 55432, Redis 56379, InfluxDB 8086, Ollama 11434 |
+
+### 주소 설정
+
+Mac 쪽은 설정하지 않으면 지금처럼 `127.0.0.1`을 쓴다. 서버 PC를 쓸 때는 아래 값을 지정한다.
+
+| 파일 | 설정 | 읽는 곳 |
+| --- | --- | --- |
+| `apps/erp/.env` | `SHIPYARD_DB_HOST`, `SHIPYARD_REDIS_HOST` (포트를 바꿨다면 `SHIPYARD_DB_PORT`, `SHIPYARD_REDIS_PORT`도) | `apps/erp/shipyard-postgres` |
+| `apps/portal/.env` | `SIWS_INFLUX_URL=http://<서버 Tailscale IP>:8086` | `apps/portal/equipment_feed.py` |
+| 실행 환경변수 | `SIWS_ASSISTANT_OLLAMA=http://<서버 Tailscale IP>:11434` | `apps/assistant/server.py` (`tools/dev assistant`는 `.env`를 읽지 않는다) |
+
+비밀번호 4개(`SHIPYARD_DB_PASSWORD`, `SHIPYARD_REDIS_PASSWORD`, `SIWS_INFLUX_PASSWORD`, `SIWS_INFLUX_TOKEN`)는 Mac과 서버 PC의 `.env`에 같은 값을 둔다.
+
+### 서버 PC 준비
+
+1. WSL2, Docker Desktop, Tailscale, Ollama, NVIDIA 드라이버를 설치한다. Ollama가 CUDA를 쓰려면 드라이버가 531 이상이어야 한다. 이보다 낮으면 Vulkan으로 내려가거나 CPU로 돈다. GTX 1060(6 GB, compute 6.1)에서 `qwen3:4b`는 전부 GPU에 올라가고 초당 약 39토큰을 낸다.
+2. [`ops/remote-server/compose.yaml`](../ops/remote-server/compose.yaml)을 서버 PC의 작업 폴더에 복사한다. 같은 폴더의 `.env`에 `SIWS_SERVER_BIND=<서버 Tailscale IP>`와 위 비밀번호 4개를 넣고 `docker compose -p siws-server up -d --wait`로 시작한다.
+3. Ollama는 사용자 환경변수 `OLLAMA_HOST=<서버 Tailscale IP>:11434`로 같은 주소에서만 받는다. 설정한 뒤 트레이 앱을 다시 시작한다.
+4. Windows 방화벽에 TCP 55432·56379·8086·11434의 인바운드를 원격 주소 `100.64.0.0/10`(Tailscale 대역)에서만 허용하는 규칙을 추가한다.
+5. 부팅 직후에는 Docker가 Tailscale보다 먼저 떠서 Tailscale 주소에 포트를 열지 못할 수 있다. 로그온 시 Tailscale 주소가 잡힐 때까지 기다린 뒤 `docker compose -p siws-server up -d`를 실행하는 작업 스케줄러 항목을 둔다.
+6. 전원 연결 시 절전을 끈다. 서버 PC가 잠들면 Mac의 ERP도 멈춘다.
+
+PostgreSQL 비밀번호와 InfluxDB 토큰은 볼륨을 처음 만들 때만 적용된다. 나중에 `.env`를 바꾸면 PostgreSQL은 `ALTER USER shipyard PASSWORD ...`로 맞춘다. InfluxDB는 데이터를 7일만 보관하므로 볼륨을 지우고 다시 만든다. Redis는 컨테이너를 다시 만들면 새 비밀번호가 적용된다.
+
+### 데이터 이전과 확인
+
+1. Mac의 ERP·Portal·챗봇을 끈다. 끄기 전에 덤프를 뜨면 그 뒤의 변경이 빠진다.
+2. Mac 컨테이너에서 서버 PC로 바로 복원한다. 비밀번호는 컨테이너 환경변수에서 읽으므로 화면에 나오지 않는다.
+
+   ```sh
+   docker exec shipyard-postgres-1 sh -c 'pg_dump -U shipyard -d shipyard -Fc > /tmp/final.dump && PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h <서버 Tailscale IP> -p 55432 -U shipyard -d shipyard --no-owner --clean --if-exists --single-transaction /tmp/final.dump'
+   ```
+
+3. 양쪽의 테이블별 행 수를 한 줄로 모아 해시를 비교한다. 두 값이 같아야 한다.
+
+   ```sh
+   Q="select string_agg(table_name||':'||(xpath('/row/c/text()', query_to_xml('select count(*) c from public.'||quote_ident(table_name), false, true, '')))[1]::text, ',' order by table_name) from information_schema.tables where table_schema='public' and table_type='BASE TABLE'"
+   docker exec shipyard-postgres-1 sh -c "psql -U shipyard -d shipyard -tAc \"$Q\"" | md5
+   docker exec shipyard-postgres-1 sh -c "PGPASSWORD=\"\$POSTGRES_PASSWORD\" psql -h <서버 Tailscale IP> -p 55432 -U shipyard -d shipyard -tAc \"$Q\"" | md5
+   ```
+
+4. 위 주소 설정을 넣고 `tools/dev erp`, `tools/dev portal`, `tools/dev assistant`를 다시 실행한다. `tools/dev db-stop`으로 Mac DB를 멈춘다. 지우지는 않는다.
+5. Redis 세션과 InfluxDB 관측값은 옮기지 않는다. 재로그인하면 세션이 생기고, 관측값은 수집을 다시 시작하면 쌓인다.
+
+### 되돌리기와 주의점
+
+- 되돌리기: Mac `.env`에서 추가한 주소 줄을 지우고 `tools/dev db-up`을 실행한다. 서버 PC에서 바뀐 데이터는 위 방법을 반대 방향으로 적용해 가져온다.
+- 지연: 같은 집 Wi-Fi의 Tailscale 직결에서 PostgreSQL 왕복은 약 28 ms다. 요청마다 쿼리가 많은 화면은 로컬 DB보다 느려진다.
+- 자동 백업은 아직 없다. 서버 PC 디스크가 유일한 사본이므로 중요한 작업 전에는 `pg_dump`를 따로 받아 둔다.

@@ -6,6 +6,12 @@
 
 진입 지침은 루트와 앱의 AGENTS.md·CLAUDE.md를 사용한다. 포트와 실행 명령은 [개발 가이드](development.md), API·업무 기준은 [ERP–Twin 연동 기준](../shared/contracts/README.md), Unity 수정 위치는 [작업별 경로](../apps/twin/docs/project-map.md)를 기준으로 삼는다. 요청과 관련된 범위부터 읽는다.
 
+## 컨텍스트와 세션
+
+- 첫 단계에서는 사용자 요청, 해당 앱의 진입 지침, `git status --short`와 관련 경로의 diff를 확인한다. 다음에는 작업별 경로에서 해당 절과 호출부만 연다. 전체 빌드 로그가 필요하면 파일 경로를 기록하고 본문에는 첫 오류와 요약만 가져온다.
+- 같은 목표·worktree의 검증과 후속 수정은 기존 세션에서 이어간다. 앱·배포 대상이나 목표가 바뀌면 새 세션에 기준 커밋, 관련 파일, 검증 결과와 다음 한 가지 작업만 전달한다. 한도가 낮으면 편집과 검증을 마치는 단계마다 작업 기록을 갱신한다.
+- 반복 업무는 관련 Skill 또는 명령을 그때 불러온다. 훅으로는 빠르고 결정적인 검사만 실행한다. MCP는 로컬 소스·명령으로 해결할 수 없는 데이터 또는 작업에만 사용한다. 운영 챗봇 MCP는 개발 도구의 기본 의존성이 아니다.
+
 ## 구현과 교차 리뷰
 
 SIWS의 기본 역할은 Codex가 앱 간 연결·데이터 연동·통합 검증을, Claude가 섬세한 화면과 상호작용 구현을 맡는 것이다. 작업별로 담당 파일을 먼저 나눈다.
@@ -23,6 +29,7 @@ SIWS의 기본 역할은 Codex가 앱 간 연결·데이터 연동·통합 검�
 | ERP | `tools/verify erp`. 임시 SQLite와 메모리 캐시로 ERP 테스트 전체 실행. PostgreSQL·Redis 동작 변경 시 전용 테스트 인스턴스에서 별도 확인한다. |
 | Portal | `tools/verify portal`. Python 문법 확인. 화면 변경은 해당 페이지에서 동작을 확인한다. |
 | Unity | `tools/verify twin`. EditMode 테스트. 조작이나 화면 배치 변경은 실제 플레이 화면에서 확인하고, 웹 배포 시 WebGL 빌드와 브라우저 로딩을 확인한다. |
+| Design | `tools/verify design`. 토큰 문서·`shared/design/siws.css`·Unity 테마 미러 동기화, 페이지의 공통 헤더 재정의와 미정의 토큰 사용 검사. |
 | Nginx | `tools/verify nginx`. 실행 중인 Portal을 대상으로 임시 로컬 포트에서 미리보기. 실제 HTTPS를 변경했다면 본인용·친구용 접근 범위도 확인한다. |
 
 ## 다음 세션에 넘길 작업 기록

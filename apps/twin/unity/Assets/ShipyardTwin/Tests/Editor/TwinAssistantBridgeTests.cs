@@ -71,6 +71,27 @@ namespace ShipyardTwin.Tests
         }
 
         [Test]
+        public void ListCategory_ParsesNamesButNeverProps()
+        {
+            Assert.AreEqual(TargetCategory.Crane, TwinAssistantBridge.ListCategory("crane"));
+            Assert.AreEqual(TargetCategory.Facility, TwinAssistantBridge.ListCategory(" Facility "));
+            Assert.IsNull(TwinAssistantBridge.ListCategory("Prop"));
+            Assert.IsNull(TwinAssistantBridge.ListCategory("None"));
+            Assert.IsNull(TwinAssistantBridge.ListCategory("7"));
+            Assert.IsNull(TwinAssistantBridge.ListCategory("teleport"));
+        }
+
+        [Test]
+        public void List_AnswersNotReadyOrRefusesUnknownCategories()
+        {
+            _bridge.Handle("{\"id\":8,\"op\":\"list\",\"query\":\"Crane\"}");
+            _bridge.Handle("{\"id\":9,\"op\":\"list\",\"query\":\"Prop\"}");
+            Assert.AreEqual(2, _replies.Count);
+            Assert.AreEqual(("list", "notready"), (_replies[0].op, _replies[0].state));
+            Assert.AreEqual("none", _replies[1].state);
+        }
+
+        [Test]
         public void UnknownOrBrokenRequests_AreIgnored()
         {
             _bridge.Handle("not json");

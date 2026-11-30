@@ -17,6 +17,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field, ValidationError, validate_call
 
+from views import view
+
 ROOT = Path(__file__).resolve().parent
 ERP = os.environ.get("SIWS_ASSISTANT_ERP", "http://127.0.0.1:8001").rstrip("/")
 OLLAMA = os.environ.get("SIWS_ASSISTANT_OLLAMA", "http://127.0.0.1:11434").rstrip("/")
@@ -58,8 +60,8 @@ def fields(row, names):
     return {name: row[name] for name in names.split() if name in row}
 
 
-async def page(route, names, *, column=None, value=None, extra=None):
-    params = {"size": 12, **(extra or {})}
+async def page(route, names, *, column=None, value=None, extra=None, size=12):
+    params = {"size": size, **(extra or {})}
     if column and value:
         params["f." + column] = value
     result = await erp(route, params)
@@ -77,7 +79,7 @@ async def hull_status(hull: Identifier | None = None) -> dict[str, Any]:
         "hull vessel_type docks berth_sequence lifecycle_status erection_planned_count erection_accepted_count "
         "launch_day launch_actual trial_day trial_actual delivery_day delivery_actual actual_shift_day actual_shift_point "
         "next_milestone risk allocation_check",
-        column="hull", value=hull)
+        column="hull", value=hull, size=12 if hull else 40)
     ref = "/control" + ("#" + urlencode({"hull": hull}) if hull else "")
     return {"rows": rows, "total": total, "sources": [source("ERP 호선 종합 · 생산 관제", ref)]}
 
@@ -138,6 +140,42 @@ async def yard_occupancy(hull: Identifier | None = None, day: date | None = None
 
 @mcp.tool()
 @validate_call
+async def facility_schedule(facility: Identifier) -> dict[str, Any]:
+    """도크 ID(예: GY-DOCK2)나 안벽 ID(예: GY-PIER)로 그 시설의 도크 예약·선석 배정 계획을 조회한다. 계획이며 실적이 아니다."""
+    docks, berths = await asyncio.gather(
+        page("dock_bookings", "hull dock start_day end_day reason", column="dock", value=facility, size=40),
+        erp("berth_occupancy", {"size": 200}),
+        return_exceptions=True,
+    )
+    rows, errors, sources = [], [], []
+    if isinstance(docks, ErpError):
+        errors.append(str(docks))
+    elif isinstance(docks, BaseException):
+        raise docks
+    else:
+        rows += [{"lane": r.get("dock"), "hull": r.get("hull"), "start_day": r.get("start_day"), "end_day": r.get("end_day"),
+                  "purpose": r.get("reason")} for r in docks[0]]
+        sources.append(source("ERP 도크 예약", "/erp/#" + urlencode({"open": "dock_bookings", "q": facility})))
+    if isinstance(berths, ErpError):
+        errors.append(str(berths))
+    elif isinstance(berths, BaseException):
+        raise berths
+    else:
+        listed = berths.get("rows", []) if isinstance(berths, dict) else berths
+        # A quay holds berths: the berth assignment names the berth, its quay is the clicked facility.
+        rows += [{"lane": r.get("berth_name") or r.get("berth"), "hull": r.get("hull"), "start_day": r.get("start_day"),
+                  "end_day": r.get("end_day"), "purpose": r.get("berth_purpose")}
+                 for r in listed if facility.upper() in (str(r.get("quay", "")).upper(), str(r.get("berth", "")).upper())]
+        sources.append(source("ERP 선석 점유 현황", "/erp/#" + urlencode({"open": "berth_occupancy", "q": facility})))
+    rows.sort(key=lambda r: (r["start_day"] or "", r["lane"] or ""))
+    result = {"basis": "ERP 예약·배정 계획", "facility": facility.upper(), "rows": rows[:40], "total": len(rows), "sources": sources}
+    if errors and not rows:
+        result["error"] = errors[0]
+    return result
+
+
+@mcp.tool()
+@validate_call
 async def crane_status(equipment: Identifier | None = None) -> dict[str, Any]:
     """야드 레일 지브 크레인의 현재 시각 ERP 계획 모의 상태를 조회한다. 재생·관측 센서 실측은 아니다."""
     result = await erp("crane_activity")
@@ -192,7 +230,8 @@ async def erection_plan(hull: Identifier | None = None, day: date | None = None,
     return result
 
 
-TOOLS = {fn.__name__: fn for fn in (hull_status, block_status, yard_occupancy, crane_status, twin_replay, erection_plan)}
+TOOLS = {fn.__name__: fn for fn in (hull_status, block_status, yard_occupancy, facility_schedule, crane_status, twin_replay,
+                                     erection_plan)}
 HULL_PATTERN = re.compile(r"(?<![A-Z0-9])SN\d{3,8}(?!\d)", re.I)
 BLOCK_PATTERN = re.compile(r"(?<![A-Z0-9])SN\d{3,8}-[A-Z0-9][A-Z0-9_-]{0,30}", re.I)
 CRANE_PATTERN = re.compile(r"(?<![A-Z0-9])(?:LC|JC)-[A-Z0-9-]{2,32}", re.I)
@@ -217,10 +256,18 @@ class Turn(BaseModel):
     content: str = Field(min_length=1, max_length=2500)
 
 
+class Run(BaseModel):
+    """A lookup the user picked from the widget's buttons: one read-only tool, run as is (no model)."""
+    tool: Literal["hull_status", "block_status", "yard_occupancy", "facility_schedule", "crane_status", "twin_replay",
+                  "erection_plan"]
+    arguments: dict[str, str | int | None] = Field(default_factory=dict, max_length=4)
+
+
 class Question(BaseModel):
     message: str = Field(min_length=1, max_length=1600)
     history: list[Turn] = Field(default_factory=list, max_length=12)
     context: Literal["erp", "twin", "portal"] = "portal"
+    run: Run | None = None
 
 
 def plan_window(message, today=None):
@@ -369,7 +416,18 @@ async def ask(question):
         answer = "\n".join(filter(None, (erection_summary(result) or replay_summary(result) for result in results)))
     if not answer:
         raise HTTPException(502, "모델이 답변을 생성하지 못했습니다. 질문을 짧게 다시 입력해 주세요.")
-    return {"answer": answer, "sources": list(references.values()), "model": MODEL}
+    names = [call[0]] if call else [fn.get("name", "") for fn in functions]
+    return {"answer": answer, "sources": list(references.values()), "model": MODEL,
+            "views": [view(name, result) for name, result in zip(names, results) if name in TOOLS]}
+
+
+async def run(question):
+    """A button-picked lookup: the tool's data as charts and tables, without the model (fast, nothing inferred)."""
+    name, arguments = question.run.tool, {k: v for k, v in question.run.arguments.items() if v not in (None, "")}
+    result = await get_result(name, arguments)
+    shown = view(name, result)
+    return {"answer": "" if shown["blocks"] else result.get("error", "조회 결과가 없습니다."),
+            "sources": result.get("sources", []), "views": [shown], "model": None}
 
 
 @asynccontextmanager
@@ -425,6 +483,16 @@ async def widget():
 async def chat(question: Question):
     if not question.message.strip():
         raise HTTPException(422, "질문을 입력하세요.")
+    if question.run:
+        try:
+            async with asyncio.timeout(15):
+                return await run(question)
+        except TimeoutError as error:
+            raise HTTPException(504, "ERP 조회 시간이 초과됐습니다. 잠시 후 다시 시도하세요.") from error
+    greeting = re.sub(r"[\s.!?。！？~]+", "", question.message).casefold()
+    if greeting in {"안녕", "안녕하세요", "hi", "hello", "hey"}:
+        return {"answer": "안녕하세요! 호선 일정, 블록 위치, 야드 작업에 대해 물어보세요.",
+                "sources": [], "model": MODEL, "views": []}
     if inference.locked():
         raise HTTPException(429, "로컬 챗봇이 답변 중입니다. 잠시 후 다시 요청하세요.")
     try:

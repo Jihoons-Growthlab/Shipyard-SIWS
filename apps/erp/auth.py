@@ -158,7 +158,7 @@ def access(store, connect, group_id, menu_routes, menu_actions):
         return json.loads(raw)
     with connect() as db:
         granted = permissions(db, group_id)
-    routes, actions = set(menus.COMMON), set()
+    routes, actions = set(menus.COMMON) | set(menus.SIGNED_IN), set()
     for menu, flags in granted.items():
         if flags['read'] or flags['write']:
             routes |= set(menu_routes[menu])

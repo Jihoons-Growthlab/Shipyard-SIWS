@@ -15,6 +15,8 @@ namespace ShipyardTwin
     /// Touch screens have no hover: there a tap (a short touch that hardly moves, not on the UI) names what is under
     /// the finger, shown above it so the finger does not cover it, until the next touch. Moving a real mouse switches
     /// back to hover.
+    /// While the depth map is on, open water under the cursor (or tap) with nothing named in front shows its surveyed
+    /// depth instead (<see cref="PickDepth"/>).
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class HoverTooltipView : MonoBehaviour
@@ -50,6 +52,39 @@ namespace ShipyardTwin
             var target = hit.collider.GetComponentInParent<HoverTarget>();
             return target == null || target.IsOccluder ? null : target;
         }
+
+        /// <summary>
+        /// Surveyed depth (m) where the ray through a screen point meets the sea, while the depth map shows and nothing
+        /// (land, quay, ship) is hit first. NaN otherwise.
+        /// </summary>
+        public static float PickDepth(Camera camera, Vector2 screen)
+        {
+            var overlay = DepthMapOverlay.Active;
+            if (camera == null || overlay == null || !overlay.Visible)
+            {
+                return float.NaN;
+            }
+
+            var ray = camera.ScreenPointToRay(screen);
+            if (!new Plane(Vector3.up, new Vector3(0f, YardLayout.SeaLevel, 0f)).Raycast(ray, out var toSea))
+            {
+                return float.NaN;
+            }
+
+            if (Physics.Raycast(ray, out var hit, camera.farClipPlane) && hit.distance < toSea - 0.5f)
+            {
+                return float.NaN;   // something stands in front of the water
+            }
+
+            var p = ray.GetPoint(toSea);
+            return overlay.TryDepthAt(new Vector2(p.x, p.z), out var depth) ? depth : float.NaN;   // Unity x/z = yard x/y
+        }
+
+        /// <summary>Tooltip lines for a depth: the value, exposed ground called out, and the survey's datum.</summary>
+        public static (string Kind, string Title, string Detail) DepthLines(float depth, string datum) =>
+            ("수심", depth < 0f ? "노출 " + (-depth).ToString("0.0", CultureInfo.InvariantCulture) + " m"
+                                : depth.ToString("0.0", CultureInfo.InvariantCulture) + " m",
+             "실측 격자 보간" + (string.IsNullOrEmpty(datum) ? string.Empty : " · " + datum));
 
         /// <summary>The tooltip only shows for a free cursor: not over the UI, not dragging, on screen.</summary>
         public static bool Allowed(bool overUi, bool dragging, Vector2 screen, Vector2 size) =>
@@ -89,13 +124,15 @@ namespace ShipyardTwin
             if (_probe == null && _touchMode)
             {
                 var tapTarget = _tap != null ? Pick(camera, _tap.Value) : null;
-                if (tapTarget == null)
+                if (tapTarget != null)
+                {
+                    Show(tapTarget, _tap.Value, above: true);
+                }
+                else if (_tap == null || !ShowDepth(camera, _tap.Value, above: true))
                 {
                     Hide();
-                    return;
                 }
 
-                Show(tapTarget, _tap.Value, above: true);
                 return;
             }
 
@@ -110,14 +147,16 @@ namespace ShipyardTwin
 
             var dragging = _probe == null && (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2));
             var overUi = _probe == null && DashboardShellView.PointerOverUi;
-            var target = Allowed(overUi, dragging, screen, new Vector2(Screen.width, Screen.height)) ? Pick(camera, screen) : null;
-            if (target == null)
+            var allowed = Allowed(overUi, dragging, screen, new Vector2(Screen.width, Screen.height));
+            var target = allowed ? Pick(camera, screen) : null;
+            if (target != null)
+            {
+                Show(target, screen);
+            }
+            else if (!allowed || !ShowDepth(camera, screen))
             {
                 Hide();
-                return;
             }
-
-            Show(target, screen);
         }
 
         /// <summary>Touch mode and taps. A tap is one finger, short, within a few pixels; any new touch clears it.</summary>
@@ -169,25 +208,50 @@ namespace ShipyardTwin
             _tip.style.display = DisplayStyle.None;
         }
 
+        private bool ShowDepth(Camera camera, Vector2 screen, bool above = false)
+        {
+            var depth = PickDepth(camera, screen);
+            if (float.IsNaN(depth))
+            {
+                return false;
+            }
+
+            Current = null;
+            var (kind, title, detail) = DepthLines(depth, DepthMapOverlay.Active?.Datum);
+            SetLines(kind, title, detail);
+            Place(screen, above);
+            return true;
+        }
+
         private void Show(HoverTarget target, Vector2 screen, bool above = false)
         {
             if (Current != target)
             {
                 Current = target;
-                if (_kind != null)
-                {
-                    _kind.text = target.Kind ?? string.Empty;
-                    _kind.style.display = string.IsNullOrEmpty(target.Kind) ? DisplayStyle.None : DisplayStyle.Flex;
-                }
-
-                if (_title != null) _title.text = target.Title;
-                if (_detail != null)
-                {
-                    _detail.text = target.Detail ?? string.Empty;
-                    _detail.style.display = string.IsNullOrEmpty(target.Detail) ? DisplayStyle.None : DisplayStyle.Flex;
-                }
+                SetLines(target.Kind, target.Title, target.Detail);
             }
 
+            Place(screen, above);
+        }
+
+        private void SetLines(string kind, string title, string detail)
+        {
+            if (_kind != null)
+            {
+                _kind.text = kind ?? string.Empty;
+                _kind.style.display = string.IsNullOrEmpty(kind) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            if (_title != null) _title.text = title;
+            if (_detail != null)
+            {
+                _detail.text = detail ?? string.Empty;
+                _detail.style.display = string.IsNullOrEmpty(detail) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+        }
+
+        private void Place(Vector2 screen, bool above)
+        {
             _tip.style.display = DisplayStyle.Flex;
             var panel = _root.panel;
             var p = panel != null ? RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y)) : screen;

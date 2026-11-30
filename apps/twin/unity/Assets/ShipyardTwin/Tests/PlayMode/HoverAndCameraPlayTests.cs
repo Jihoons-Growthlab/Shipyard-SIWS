@@ -66,8 +66,15 @@ namespace ShipyardTwin.Tests
             Submit(button);
             Assert.IsTrue(_rig.IsWalking);
             Assert.AreEqual("지도 시점", button.Q<Label>("nav-walk-label").text);
-            Assert.AreEqual(WalkPace.Normal, _rig.Pace);
-            Assert.That(_rig.PaceMetersPerSecond, Is.EqualTo(1.8f));
+            button.Focus();
+            using (var space = KeyDownEvent.GetPooled(' ', KeyCode.Space, EventModifiers.None))
+            {
+                space.target = button;
+                button.SendEvent(space);
+            }
+            Assert.IsTrue(_rig.IsWalking, "The space bar does nothing in the third-person walk, even on the focused button.");
+            Assert.That(_rig.WalkMetersPerSecond, Is.EqualTo(1.8f));
+            Assert.IsNull(dashboard.Q<Button>("walk-pace-normal"), "No pace choice: keys walk, Shift sprints, the joystick runs at its edge.");
             var worker = GameObject.Find("WalkWorker");
             Assert.IsNotNull(worker);
             Assert.IsNull(_camera.transform.Find("WalkWorkerArms"));
@@ -127,22 +134,6 @@ namespace ShipyardTwin.Tests
                 "The avatar stops before a wall.");
             Object.Destroy(barrier);
 
-            var slow = dashboard.Q<Button>("walk-pace-slow");
-            var normal = dashboard.Q<Button>("walk-pace-normal");
-            var fast = dashboard.Q<Button>("walk-pace-fast");
-            Assert.IsNotNull(slow);
-            Assert.IsNotNull(normal);
-            Assert.IsNotNull(fast);
-            Submit(slow);
-            Assert.AreEqual(WalkPace.Slow, _rig.Pace);
-            Assert.That(_rig.PaceMetersPerSecond, Is.EqualTo(1f));
-            Submit(fast);
-            Assert.AreEqual(WalkPace.Fast, _rig.Pace);
-            Assert.That(_rig.PaceMetersPerSecond, Is.EqualTo(3.2f));
-            Submit(normal);
-            Assert.AreEqual(WalkPace.Normal, _rig.Pace);
-            Submit(fast);
-
             Submit(button);
             Assert.IsFalse(_rig.IsWalking);
             Assert.AreEqual("걸어보기", button.Q<Label>("nav-walk-label").text);
@@ -151,7 +142,7 @@ namespace ShipyardTwin.Tests
             Assert.That(Quaternion.Angle(rotation, _camera.transform.rotation), Is.LessThan(0.01f));
             Assert.AreEqual(projection, _camera.projectionMatrix);
             Submit(button);
-            Assert.AreEqual(WalkPace.Fast, _rig.Pace, "Returning to third person keeps the chosen pace.");
+            Assert.IsTrue(_rig.IsWalking);
         }
 
         [UnityTest]
@@ -164,7 +155,7 @@ namespace ShipyardTwin.Tests
             foreach (var avatar in new[] { WalkAvatar.Worker, WalkAvatar.Steward, WalkAvatar.Master })
             {
                 view.Show(avatar);
-                view.Update(Vector3.zero, 30f, 0.35f, 1f);
+                view.Update(Vector3.zero, 30f, 0.016f);
                 yield return null;
                 var root = GameObject.Find(WalkWorkerView.BodyRootName);
                 var active = root.transform.Find(avatar.ToString());
@@ -182,46 +173,90 @@ namespace ShipyardTwin.Tests
         }
 
         [UnityTest]
-        public IEnumerator WalkAvatar_OnlyTheAdminAccountCanChooseACharacter()
+        public IEnumerator WalkAvatar_AnyoneChoosesAPresetThatKeepsPositionAndHeading()
         {
             var dashboard = Object.FindFirstObjectByType<DashboardShellView>().GetComponent<UIDocument>().rootVisualElement;
             var toggle = dashboard.Q<Button>("walk-avatar-toggle");
             var menu = dashboard.Q("walk-avatar-menu");
             Assert.IsNotNull(toggle);
             Assert.IsNotNull(menu);
+            Assert.IsFalse(_rig.CanChooseWalkAvatar, "The menu belongs to the walk.");
             Assert.IsTrue(_rig.SetWalking(true));
-            _rig.ApplyWalkAccount("PROD");
             yield return null;
-            Assert.IsFalse(_rig.CanChooseWalkAvatar);
-            Assert.IsFalse(dashboard.ClassListContains("tw-avatar-allowed"));
-            Assert.IsFalse(_rig.SetWalkAvatar(WalkAvatar.Master));
-            Assert.AreEqual(WalkAvatar.Worker, _rig.CurrentWalkAvatar);
-
-            _rig.ApplyWalkAccount("ADMIN");
-            yield return null;
-            Assert.IsTrue(_rig.CanChooseWalkAvatar);
+            Assert.IsTrue(_rig.CanChooseWalkAvatar, "No account needed: the preset is a display setting.");
             Assert.IsTrue(dashboard.ClassListContains("tw-avatar-allowed"));
-            Assert.AreEqual(WalkAvatar.Steward, _rig.CurrentWalkAvatar);
+            Assert.AreEqual(WalkAvatar.Worker, _rig.CurrentWalkAvatar);
+            Assert.AreEqual("사원", toggle.text);
+
+            // Walk a little so the walker has a heading of its own, then switch.
+            var root = GameObject.Find(WalkWorkerView.BodyRootName).transform;
+            foreach (var direction in new[] { Vector2.up, Vector2.right, Vector2.down, Vector2.left })
+            {
+                var start = root.position;
+                _rig.SetWalkInput(direction);
+                yield return new WaitForSecondsRealtime(0.5f);
+                _rig.SetWalkInput(Vector2.zero);
+                if (Vector3.Distance(start, root.position) > 0.3f) break;
+            }
+            yield return null;
+            var position = root.position;
+            var rotation = root.rotation;
+            var cameraDistance = Vector3.Distance(_camera.transform.position, position);
+
             Submit(toggle);
             Assert.IsTrue(menu.ClassListContains("tw-avatar-menu--open"));
+            foreach (var label in new[] { "사원", "관리자", "임원" })
+                Assert.IsTrue(menu.Query<Label>().ToList().Any(l => l.text == label), label);
             Submit(menu.Q<Button>("walk-avatar-master"));
             Assert.AreEqual(WalkAvatar.Master, _rig.CurrentWalkAvatar);
-            Assert.AreEqual("무림고수", toggle.text);
+            Assert.AreEqual("임원", toggle.text);
             Assert.IsFalse(menu.ClassListContains("tw-avatar-menu--open"));
-            var root = GameObject.Find(WalkWorkerView.BodyRootName).transform;
+            Assert.That(Vector3.Distance(position, root.position), Is.LessThan(0.01f), "The switch keeps the position.");
+            Assert.That(Quaternion.Angle(rotation, root.rotation), Is.LessThan(0.5f), "The switch keeps the heading.");
             Assert.IsTrue(root.Find("Master").gameObject.activeInHierarchy);
-            Assert.IsFalse(root.Find("Steward").gameObject.activeInHierarchy);
-            Assert.IsTrue(_rig.SetWalking(false));
-            Assert.IsFalse(_rig.SetWalkAvatar(WalkAvatar.Worker));
-            Assert.IsTrue(_rig.SetWalking(true));
-            Assert.AreEqual(WalkAvatar.Master, _rig.CurrentWalkAvatar);
+            Assert.IsFalse(root.Find("Worker").gameObject.activeInHierarchy);
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.Greater(Vector3.Distance(_camera.transform.position, root.position), cameraDistance + 1f,
+                "The follow camera eases out to frame the cart.");
 
-            _rig.ApplyWalkAccount("EXEC");
-            yield return null;
-            Assert.IsFalse(_rig.CanChooseWalkAvatar);
-            Assert.IsFalse(dashboard.ClassListContains("tw-avatar-allowed"));
-            Assert.IsFalse(_rig.SetWalkAvatar(WalkAvatar.Worker));
-            Assert.AreEqual(WalkAvatar.Master, _rig.CurrentWalkAvatar);
+            Assert.IsTrue(_rig.SetWalkAvatar(WalkAvatar.Steward));
+            Assert.IsTrue(root.Find("Steward").gameObject.activeInHierarchy);
+            Assert.IsFalse(root.Find("Master").gameObject.activeInHierarchy);
+            Assert.IsTrue(_rig.SetWalking(false), "Back to the map view.");
+            Assert.IsFalse(root.gameObject.activeInHierarchy);
+            Assert.IsTrue(_rig.SetWalking(true));
+            Assert.AreEqual(WalkAvatar.Steward, _rig.CurrentWalkAvatar, "The chosen preset stays for the next walk.");
+            Assert.IsTrue(root.Find("Steward").gameObject.activeInHierarchy);
+        }
+
+        [UnityTest]
+        public IEnumerator WalkAvatar_EveryPresetMovesThroughTheYard()
+        {
+            Assert.IsTrue(_rig.SetWalking(true));
+            var root = GameObject.Find(WalkWorkerView.BodyRootName).transform;
+            foreach (var avatar in new[] { WalkAvatar.Worker, WalkAvatar.Steward, WalkAvatar.Master })
+            {
+                Assert.IsTrue(_rig.SetWalkAvatar(avatar));
+                var travelled = 0f;
+                foreach (var direction in new[] { Vector2.up, Vector2.down, Vector2.right, Vector2.left })
+                {
+                    var start = root.position;
+                    _rig.SetWalkInput(direction);
+                    var deadline = Time.realtimeSinceStartup + 2.5f;
+                    while (Time.realtimeSinceStartup < deadline && travelled <= 0.6f)
+                    {
+                        yield return null;
+                        travelled = Mathf.Max(travelled, Vector3.Distance(root.position, start));
+                    }
+                    _rig.SetWalkInput(Vector2.zero);
+                    if (travelled > 0.6f) break;
+                }
+                Assert.Greater(travelled, 0.6f, avatar + " moves with the walk input.");
+                Assert.Greater(root.Find(avatar.ToString()).GetComponentsInChildren<MeshRenderer>().Length, 5, avatar.ToString());
+                Assert.IsTrue(Physics.Raycast(root.position + Vector3.up, Vector3.down, out var ground, 2f));
+                Assert.That(ground.distance, Is.EqualTo(1f).Within(0.03f), avatar + " stays on the walk surface.");
+            }
+            Assert.IsTrue(_rig.SetWalking(false));
         }
 
         private static void Submit(Button button)

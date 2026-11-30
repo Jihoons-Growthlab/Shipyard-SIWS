@@ -15,4 +15,5 @@
   - 파이프라인은 README.md의 "데이터 갱신" 절차를 따른다.
 - ERP 계정, 토큰 등 비밀은 파일이나 로그에 남기지 않는다. 환경변수로만 쓴다.
 
+- 화면 공간 UI(Dashboard.uxml·uss)를 바꿀 때는 [Twin 디자인 명세](../../docs/design-system/digital-twin.md)의 배치·충돌 방지 규칙을 따른다.
 - 작업별 코드와 명세 위치는 [docs/project-map.md](docs/project-map.md)를 참고한다.
