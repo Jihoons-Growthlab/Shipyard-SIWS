@@ -1,9 +1,13 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+# Hosts given on the command line win over .env (e.g. SHIPYARD_DB_HOST=127.0.0.1 for a local comparison run).
+db_host=${SHIPYARD_DB_HOST-} redis_host=${SHIPYARD_REDIS_HOST-}
 set -a
 . ./.env
 set +a
-export SHIPYARD_DATABASE_URL="postgresql://shipyard:${SHIPYARD_DB_PASSWORD}@${SHIPYARD_DB_HOST:-127.0.0.1}:${SHIPYARD_DB_PORT:-55432}/shipyard"
-export SHIPYARD_REDIS_URL="redis://:${SHIPYARD_REDIS_PASSWORD}@${SHIPYARD_REDIS_HOST:-127.0.0.1}:${SHIPYARD_REDIS_PORT:-56379}/0"
+SHIPYARD_DB_HOST=${db_host:-${SHIPYARD_DB_HOST:-127.0.0.1}}
+SHIPYARD_REDIS_HOST=${redis_host:-${SHIPYARD_REDIS_HOST:-127.0.0.1}}
+export SHIPYARD_DATABASE_URL="postgresql://shipyard:${SHIPYARD_DB_PASSWORD}@${SHIPYARD_DB_HOST}:${SHIPYARD_DB_PORT:-55432}/shipyard"
+export SHIPYARD_REDIS_URL="redis://:${SHIPYARD_REDIS_PASSWORD}@${SHIPYARD_REDIS_HOST}:${SHIPYARD_REDIS_PORT:-56379}/0"
 exec .venv/bin/python -B "$@"
