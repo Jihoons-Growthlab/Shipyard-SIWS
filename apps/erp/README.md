@@ -25,7 +25,7 @@
 | 진척·품질 | 공정별 계획 대비 실적, 중량·공수 기반 물량 진척, 작업 검사, ITP(선주·선급 입회), NCR, 펀치리스트, 탑재 준비 판정 |
 | 블록 이동·탑재 | 이동 시작·확정 트랜잭션, 크레인 정격하중 검사, 탑재 검사 실적(선행 블록 탑재를 증명) |
 | 관리 | 도면 리비전·설계 변경, 로그인·회원 관리, 그룹별 메뉴 조회/등록 권한, 로그인·감사 이력 |
-| 성능 | Redis 세션 토큰, 버전 기반 조회 캐시, 메뉴별 지연 로딩, 서버 측 검색·페이지 |
+| 성능 | Redis 세션 토큰, 버전 기반 조회 캐시, PostgreSQL 연결 풀, 행 수와 무관한 일괄 조회(N+1 제거), 메뉴별 지연 로딩, 서버 측 검색·페이지. 측정은 [성능 측정](../../docs/benchmarks.md) |
 
 ## API 문서 (Swagger)
 
@@ -62,7 +62,7 @@ GET  /api/telemetry  → move, recorded_at, x, y (m), load (t)
 
 ## 실행 방법
 
-Python 3.9 이상과 Docker가 필요합니다. 데이터베이스는 **PostgreSQL 17**(`127.0.0.1:55432`), 세션·캐시는 **Redis**(`127.0.0.1:56379`)를 사용합니다(Docker Compose).
+Python 3.9 이상과 Docker가 필요합니다. 데이터베이스는 **PostgreSQL 17**(`127.0.0.1:55432`), 세션·캐시는 **Redis**(`127.0.0.1:56379`)를 사용합니다(Docker Compose). PostgreSQL을 다른 PC에 두는 구성(현재 개발 환경)은 [데이터·추론 서버 분리](../../docs/development.md#데이터추론-서버-분리)를 따르고, 이때 Redis는 앱 옆에서 `tools/dev redis`로 실행합니다.
 
 ```sh
 cp .env.example .env                      # SHIPYARD_DB_PASSWORD, SHIPYARD_REDIS_PASSWORD 값 변경
