@@ -4,6 +4,6 @@ cd "$(dirname "$0")"
 set -a
 . ./.env
 set +a
-export SHIPYARD_DATABASE_URL="postgresql://shipyard:${SHIPYARD_DB_PASSWORD}@127.0.0.1:55432/shipyard"
-export SHIPYARD_REDIS_URL="redis://:${SHIPYARD_REDIS_PASSWORD}@127.0.0.1:56379/0"
+export SHIPYARD_DATABASE_URL="postgresql://shipyard:${SHIPYARD_DB_PASSWORD}@${SHIPYARD_DB_HOST:-127.0.0.1}:${SHIPYARD_DB_PORT:-55432}/shipyard"
+export SHIPYARD_REDIS_URL="redis://:${SHIPYARD_REDIS_PASSWORD}@${SHIPYARD_REDIS_HOST:-127.0.0.1}:${SHIPYARD_REDIS_PORT:-56379}/0"
 exec .venv/bin/python -B "$@"

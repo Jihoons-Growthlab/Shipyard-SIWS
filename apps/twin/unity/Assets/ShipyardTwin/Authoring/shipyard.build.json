@@ -16,9 +16,10 @@
     { "Name": "YardSim", "Components": ["YardSimSync"] },
     { "Name": "GoliathCrane", "Components": ["GantryCraneView"] },
     { "Name": "CameraRig", "Components": ["OrbitCameraRig"] },
-    { "Name": "DepthMap", "Components": ["DepthMapOverlay"] }
+    { "Name": "DepthMap", "Components": ["DepthMapOverlay"] },
+    { "Name": "SpatialData", "Components": ["YardSpatialView", "YardTrafficView"] }
   ],
   "Ui": [
-    { "Name": "Panel", "Uxml": "Dashboard.uxml", "Components": ["WorldLabels", "ErectionPanelView", "DashboardShellView", "HoverTooltipView", "ScheduleTimelineView", "CraneSafetyView", "ObjectDetailView", "YardClockView", "DashboardObjectSearch"] }
+    { "Name": "Panel", "Uxml": "Dashboard.uxml", "Components": ["WorldLabels", "ErectionPanelView", "DashboardShellView", "HoverTooltipView", "ScheduleTimelineView", "CraneSafetyView", "ObjectDetailView", "YardClockView", "DashboardObjectSearch", "DashboardRouteFinder", "WalkStartPicker"] }
   ]
 }

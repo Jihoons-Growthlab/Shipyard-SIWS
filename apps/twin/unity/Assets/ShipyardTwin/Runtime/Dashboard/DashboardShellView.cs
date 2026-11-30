@@ -26,11 +26,12 @@ namespace ShipyardTwin
     /// The joystick feeds <see cref="OrbitCameraRig.SetWalkInput"/> and blocks the camera like the other controls.
     /// While walking inside a simulated crane or equipment zone (<see cref="OrbitCameraRig.WalkHazards"/>) a small
     /// "위험 구역 진입" card shows above the bottom bars; it hides by itself on leaving and never takes the pointer.
-    /// Walk pace (느리게 / 보통 / 빠르게, <see cref="OrbitCameraRig.SetWalkPace"/>) is a segmented bar under the top bar,
-    /// shown only while walking; it follows <see cref="OrbitCameraRig.Pace"/> and blocks camera drags like the other controls.
-    /// Character (일꾼 / 중인 / 무림고수, <see cref="OrbitCameraRig.SetWalkAvatar"/>): only for a signed-in admin while
-    /// walking (<see cref="OrbitCameraRig.CanChooseWalkAvatar"/>), a toggle at the end of the pace bar opens a small menu
-    /// below it; it folds after a choice, on Escape, when a utility panel opens and when the walk ends.
+    /// There is no pace choice: keys walk, Shift sprints, the joystick walks or (pushed to its edge) runs. The bar under
+    /// the top bar ("walk-pace") only holds the character toggle while walking and blocks camera drags like the other controls.
+    /// Character preset (사원 / 관리자 / 임원, <see cref="OrbitCameraRig.SetWalkAvatar"/>): for everyone while walking
+    /// (<see cref="OrbitCameraRig.CanChooseWalkAvatar"/>; a display setting, not tied to the ERP account), a toggle at the
+    /// end of the pace bar opens a small menu below it; it folds after a choice, on Escape, when a utility panel opens and
+    /// when the walk ends. The walker keeps its position and heading across a switch.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class DashboardShellView : MonoBehaviour, ICoreConsumer
@@ -61,8 +62,6 @@ namespace ShipyardTwin
         private VisualElement _walkHint, _walkPad, _walkKnob, _walkWarning;
         private Label _warningName, _warningRange, _warningSim;
         private bool _warningShown;
-        private readonly Button[] _paceButtons = new Button[3];
-        private WalkPace? _paceShown;
         private Button _avatarToggle;
         private VisualElement _avatarMenu;
         private readonly Button[] _avatarButtons = new Button[3];
@@ -71,17 +70,11 @@ namespace ShipyardTwin
 
         private static readonly (string Button, WalkAvatar Avatar, string Label)[] AvatarOptions =
         {
-            ("walk-avatar-worker", WalkAvatar.Worker, "일꾼"),
-            ("walk-avatar-steward", WalkAvatar.Steward, "중인"),
-            ("walk-avatar-master", WalkAvatar.Master, "무림고수"),
+            ("walk-avatar-worker", WalkAvatar.Worker, "사원"),
+            ("walk-avatar-steward", WalkAvatar.Steward, "관리자"),
+            ("walk-avatar-master", WalkAvatar.Master, "임원"),
         };
 
-        private static readonly (string Button, WalkPace Pace)[] PaceOptions =
-        {
-            ("walk-pace-slow", WalkPace.Slow),
-            ("walk-pace-normal", WalkPace.Normal),
-            ("walk-pace-fast", WalkPace.Fast),
-        };
         private (string Name, string Range, int Count, bool Estimated) _warningKey;
         private IVisualElementScheduledItem _walkHintFade;
         private bool _walkingShown;
@@ -124,7 +117,44 @@ namespace ShipyardTwin
         /// camera ignores arrow and other shortcut keys then (<see cref="OrbitCameraRig"/>). <see cref="SearchFieldFocused"/>
         /// (the field only) decides what Escape does. Evaluated on read.
         /// </summary>
-        public static bool SearchControlsFocused => _active != null && _active.IsSearchPanelFocused();
+        public static bool SearchControlsFocused => (_active != null && _active.IsSearchPanelFocused()) || AddedControlFocused();
+
+        // Controls other views add at runtime (the route finder, DashboardRouteFinder): the pointer over them blocks the
+        // camera like the dashboard's own controls, and while focus is inside one the camera ignores shortcut keys.
+        private static readonly List<VisualElement> AddedControls = new List<VisualElement>();
+
+        public static void AddControl(VisualElement element)
+        {
+            if (element != null && !AddedControls.Contains(element)) AddedControls.Add(element);
+        }
+
+        public static void RemoveControl(VisualElement element) => AddedControls.Remove(element);
+
+        // Side panels added at runtime (the route finder): like a drawer, they narrow the free area the camera frames into.
+        private static readonly List<VisualElement> SidePanels = new List<VisualElement>();
+
+        public static void AddSidePanel(VisualElement element)
+        {
+            AddControl(element);
+            if (element != null && !SidePanels.Contains(element)) SidePanels.Add(element);
+        }
+
+        public static void RemoveSidePanel(VisualElement element)
+        {
+            RemoveControl(element);
+            SidePanels.Remove(element);
+        }
+
+        private static bool AddedControlFocused()
+        {
+            foreach (var control in AddedControls)
+            {
+                var focused = control.panel?.focusController?.focusedElement as VisualElement;
+                if (focused != null && (focused == control || control.Contains(focused))) return true;
+            }
+
+            return false;
+        }
 
         /// <summary>The search drawer is open.</summary>
         public bool IsSearchOpen => _searchPanel != null && _openDrawer == _searchPanel;
@@ -201,12 +231,6 @@ namespace ShipyardTwin
             Click("erection-close", () => Open(null));
             Click("nav-depth", () => SetDepth(!DepthVisible));
             Click("nav-walk", ToggleWalk);
-            for (var i = 0; i < PaceOptions.Length; i++)
-            {
-                var (name, pace) = PaceOptions[i];
-                _paceButtons[i] = _root.Q<Button>(name);
-                if (_paceButtons[i] != null) _paceButtons[i].clicked += () => SetPace(pace);
-            }
             _avatarToggle = _root.Q<Button>("walk-avatar-toggle");
             _avatarMenu = _root.Q("walk-avatar-menu");
             if (_avatarToggle != null) _avatarToggle.clicked += () => SetAvatarMenu(!_avatarMenuOpen);
@@ -217,6 +241,7 @@ namespace ShipyardTwin
                 if (_avatarButtons[i] != null) _avatarButtons[i].clicked += () => ChooseAvatar(avatar);
             }
             BindWalkPad();
+            BlockSpaceWhileWalking();
             Click("nav-layers", () => SetUtilityPanel(_utilityPanel == _layersPanel ? null : _layersPanel));
             Click("nav-help", () => SetUtilityPanel(_utilityPanel == _helpPanel ? null : _helpPanel));
             Click("layers-close", () => SetUtilityPanel(null));
@@ -328,7 +353,6 @@ namespace ShipyardTwin
             }
 
             SyncWalk();
-            SyncPace();
             SyncAvatar();
             UpdateFreeArea();
             PlaceWalkPad();
@@ -356,6 +380,14 @@ namespace ShipyardTwin
             {
                 if (portrait) bottom = Mathf.Min(bottom, _openDrawer.layout.yMin);
                 else left = Mathf.Max(left, _openDrawer.layout.xMax);
+            }
+
+            foreach (var side in SidePanels)
+            {
+                if (!Shown(side)) continue;
+                var box = side.worldBound;
+                if (box.center.x > width / 2f) right = Mathf.Min(right, box.xMin);
+                else left = Mathf.Max(left, box.xMax);
             }
 
             if (Shown(_timeline)) bottom = Mathf.Min(bottom, _timeline.layout.yMin);
@@ -650,41 +682,9 @@ namespace ShipyardTwin
             SyncWalk();
         }
 
-        private void SetPace(WalkPace pace)
-        {
-            if (Rig == null && (_rig = FindFirstObjectByType<OrbitCameraRig>()) == null)
-            {
-                return;
-            }
-
-            _rig.SetWalkPace(pace);
-            SyncPace();
-        }
-
-        /// <summary>The selected pace button follows the rig's pace (also when changed elsewhere), while walking.</summary>
-        private void SyncPace()
-        {
-            if (!_walkingShown || _rig == null)
-            {
-                return;
-            }
-
-            var pace = _rig.Pace;
-            if (pace == _paceShown)
-            {
-                return;
-            }
-
-            _paceShown = pace;
-            for (var i = 0; i < PaceOptions.Length; i++)
-            {
-                _paceButtons[i]?.EnableInClassList("tw-pace-button--on", PaceOptions[i].Pace == pace);
-            }
-        }
-
         /// <summary>
-        /// The character toggle shows only while an admin walks (<see cref="OrbitCameraRig.CanChooseWalkAvatar"/>, which
-        /// may turn true late when the account answers); its text and the menu's selected option follow
+        /// The character toggle shows while walking (<see cref="OrbitCameraRig.CanChooseWalkAvatar"/>); its text and the
+        /// menu's selected option follow
         /// <see cref="OrbitCameraRig.CurrentWalkAvatar"/>.
         /// </summary>
         private void SyncAvatar()
@@ -772,6 +772,26 @@ namespace ShipyardTwin
                 SetAvatarMenu(false);
             }
         }
+
+        /// <summary>
+        /// In the third-person walk the space bar does nothing: UI Toolkit would otherwise "submit" the button that kept
+        /// focus after a click (걸어보기, a pace or character button) and end the walk or switch it. Typing in the search
+        /// field keeps its spaces. Caught on the way down, before the focused button sees it.
+        /// </summary>
+        private void BlockSpaceWhileWalking()
+        {
+            _root.RegisterCallback<NavigationSubmitEvent>(evt =>
+            {
+                if (SpaceBlocked() && (Input.GetKey(KeyCode.Space) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyUp(KeyCode.Space)))
+                    evt.StopImmediatePropagation();
+            }, TrickleDown.TrickleDown);
+            _root.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if ((evt.keyCode == KeyCode.Space || evt.character == ' ') && SpaceBlocked()) evt.StopImmediatePropagation();
+            }, TrickleDown.TrickleDown);
+        }
+
+        private bool SpaceBlocked() => IsWalking && !SearchFieldFocused;
 
         private void BindWalkPad()
         {
@@ -974,7 +994,7 @@ namespace ShipyardTwin
             var position = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y));
             for (var picked = panel.Pick(position); picked != null; picked = picked.parent)
             {
-                if (_interactive.Contains(picked))
+                if (_interactive.Contains(picked) || AddedControls.Contains(picked))
                 {
                     return true;
                 }

@@ -139,3 +139,31 @@
 - `outfit_conditions.id`는 의장 작업계획 ID다. `block_stage`가 연결되면 해당 작업일에 같은 블록의 지정 조립 단계가 완료되어야 설치 실적을 등록할 수 있다. `erection_required=필수`는 블록에 연결된 선행 의장에만 지정할 수 있고, 의장 검사 합격량이 계획량에 도달할 때까지 블록의 탑재 준비 사유에 표시된다.
 - `GET /api/outfit_materials`는 작업에 배정한 기존 `requirements` ID와 품목·단위·필요량, 합격 입고량·출고량·남은 수량, 구매요청·발주·입고·출고 문서를 제공한다. 구매 요청량과 실제 입고·출고량은 구분한다. 하나의 소요 전량을 하나의 의장 작업에 연결하며, 해당 작업일 기준 출고가 필요량에 못 미치면 설치 실적을 막는다.
 - 기존 작업의 조건과 자재 연결은 확인된 문서를 사용해 등록한다. 조건이 미등록인 기존 작업에는 신규 연동 조건이 추가되지 않는다. 기존 ERP의 독립 탑재·재고 검증은 계속 적용된다.
+
+### 야드 공통 공간 데이터와 길찾기
+
+- 모델·API·탐색 규칙의 원문은 [공간 데이터와 길찾기](../../docs/spatial-routing.md)다. ERP PostgreSQL의 `road_nodes`·`road_links`·`road_access`가 도로망 원본이고, Portal과 Twin은 각자 DB에 연결하지 않고 같은 ERP API를 읽는다.
+- 좌표는 ERP 야드 좌표(m, `location_geometry`와 같음)다. 시각은 한국시간 `HH:MM`, 거리는 m, 시간은 분이다. Unity 위치는 `(x, 12, y)`다.
+- `GET /api/spatial_network`는 노드, 구간(`path`와 평탄화한 `path_xy`, 길이, 통행 제한 `access`, 일방통행 `direction`, `speed_kmh`), 출입 연결, 검색용 장소(시설·정류장, `routable`)를 반환한다. `GET /api/route?from=&to=&mode=&at=`는 도보·도보+셔틀·차량 경로를 반환한다. 둘 다 로그인한 사용자면 메뉴 권한과 관계없이 조회할 수 있다(`menus.SIGNED_IN`). 편집은 **관리 › 도로망·공간** 메뉴 권한을 따른다.
+- 길찾기 엔진은 `apps/erp/routing.py` 한 곳이다. Portal 지도와 Twin은 응답의 `path_xy`를 그대로 그린다. 직선 추정 셔틀 구간과 차량 통행이 막힌 구간을 지나는 셔틀 구간은 승차 경로로 쓰지 않는다.
+
+### 야드 셔틀 노선
+
+- ERP 원본은 다음 네 테이블이다. 모듈은 `apps/erp/shuttle.py`, 시연 데이터는 `apps/erp/seed_yard_shuttle.py`, ERP 메뉴는 **관리 › 야드 셔틀**이다.
+  - `shuttle_stops`: 정류장. 야드 m 좌표와 선택적 시설 `location`
+  - `shuttle_routes`: 노선. 첫차·막차 `HH:MM` 한국시간, 배차간격(분)
+  - `shuttle_route_stops`: 노선별 정류장 순서 `stop_seq`와 이전 정류장에서 오는 구간
+  - `shuttle_vehicles`: 셔틀 차량. 배정 노선·차종·좌석·운행 상태
+- `GET /api/shuttle_network`는 위 데이터를 한 문서로 반환한다. 로그인한 사용자는 메뉴 권한과 관계없이 조회한다.
+  - 각 노선의 `legs[]`는 `from`, `to`, `run_min`, `length_m`, `path`(출발·도착 정류장을 포함한 `[x, y]` 목록, 야드 m), `path_xy`(같은 점의 평탄화), `path_source`를 가진다.
+  - 노선은 정방향 순서로 저장된다. 역방향은 `stops`와 각 `path`를 뒤집어 사용한다.
+- 구간 경로는 `apps/erp/seed_spatial.py`가 ERP 도로망의 차량 최단 경로로 계산해 넣었다. 현재 모든 구간이 `path_source=야드 도로`다.
+  - `직선 추정`은 도로로 이어지지 않는 구간 표시로만 남기며, 길찾기의 승차 경로로 쓰지 않는다.
+  - 도로 위로 옮긴 정류장: `SOUTH-DOCK`(PE 야드 안 → 도크 헤드 도로), `SOUTH-PIER`(안벽 뿌리부 → 의장 안벽 전면 도로), `SOUTH-GATE`(진입로 위).
+- 운행은 차량별 운행 계획(`shuttle_vehicle_plans`)에서 만든 편(trip)을 따른다. 계획이 없는 노선은 공시 시간표를 쓴다.
+  - 정류장 정차 시간 `shuttle_route_stops.dwell_sec`을 비우면 30초, 회차 시간을 비우면 3분으로 가정한다.
+  - `GET /api/shuttle_schedule`은 그날의 편, 노선별 공시·실제 간격, 가정 목록을 반환한다.
+  - `GET /api/shuttle_positions?at=`은 차량 상태를 반환한다.
+  - 계산은 `apps/erp/shuttle_sim.py` 한 곳에서 한다. Portal(`apps/portal/nav/fleet.js`)과 Twin(`ShuttleSimulation.cs`)의 포트는 `fixtures/shuttle_sim_vectors.json`으로 검증한다. 운행 로직을 바꾸면 `apps/erp/shuttle_sim_vectors.py`로 파일을 다시 만들고 세 테스트를 함께 돌린다.
+- 길찾기의 셔틀 구간은 실제 편의 차량(`vehicle`)·편 ID(`trip`)·정류장 시각(`stop_times`)과 정확한 시각(`t0`·`t1`, 분)을 반환한다. 지도와 트윈은 이 값으로 탑승자를 해당 버스와 같은 위치에 그린다.
+- 차량 위치는 운행 계획으로 계산한 시뮬레이션 값이다. 관측된 실제 위치가 아니므로 화면에도 그렇게 표시한다.

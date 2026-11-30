@@ -33,7 +33,7 @@ CRANE_ROUTES = ('equipment_specs', 'equipment', 'crane_rails', 'crane_assignment
 
 class EquipmentFeed:
     def __init__(self):
-        self.url = 'http://127.0.0.1:8086'
+        self.url = os.getenv('SIWS_INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/')
         self.token = os.getenv('SIWS_INFLUX_TOKEN')
         self._lock = Lock()
         self._enabled = False

@@ -11,6 +11,7 @@ namespace ShipyardTwin
 
         private Vector3 _feet;
         private float _yaw, _pitch;
+        private float _bodyRadius = Radius, _tail;
         public Vector3 Feet => _feet;
         public float Yaw => _yaw;
         public float Pitch => _pitch;
@@ -31,20 +32,40 @@ namespace ShipyardTwin
             return true;
         }
 
-        public float Move(Vector2 input, float speed, float seconds)
+        /// <summary>
+        /// Collision body of the shown preset: radius, and a second probe <paramref name="tail"/> metres behind the feet
+        /// along the body heading (the 임원's cart). The spawn search keeps the person-sized body.
+        /// </summary>
+        public void SetBody(float radius, float tail)
+        {
+            _bodyRadius = Mathf.Max(0.1f, radius);
+            _tail = Mathf.Max(0f, tail);
+        }
+
+        public float Move(Vector2 input, float speed, float seconds, float bodyYaw = 0f)
         {
             if (input.sqrMagnitude <= 1e-6f || seconds <= 0f) return 0f;
             var before = _feet;
+            // A larger preset chosen in a tight spot starts overlapping: move it with the person-sized body until it is free.
+            var radius = _bodyRadius;
+            var tail = _tail;
+            if (radius > Radius && !HasRoom(_feet, radius, 0.12f, Vector3.zero))
+            {
+                radius = Radius;
+                tail = 0f;
+            }
+            var back = Quaternion.Euler(0f, bodyYaw, 0f) * Vector3.back;
+            if (tail > 0f && !HasRoom(_feet, radius, StepUp, back * tail)) tail = 0f;
             var distance = speed * Mathf.Min(seconds, 0.05f);
             var offset = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(input.x, 0f, input.y) * distance;
             var steps = Mathf.CeilToInt(offset.magnitude / Radius);
             var step = offset / steps;
             for (var i = 0; i < steps; i++)
             {
-                if (TryStep(step)) continue;
+                if (TryStep(step, radius, back * tail)) continue;
                 // Slide along a wall when approaching it diagonally.
-                if (step.x != 0f) TryStep(new Vector3(step.x, 0f, 0f));
-                if (step.z != 0f) TryStep(new Vector3(0f, 0f, step.z));
+                if (step.x != 0f) TryStep(new Vector3(step.x, 0f, 0f), radius, back * tail);
+                if (step.z != 0f) TryStep(new Vector3(0f, 0f, step.z), radius, back * tail);
             }
             return new Vector2(_feet.x - before.x, _feet.z - before.z).magnitude;
         }
@@ -55,19 +76,23 @@ namespace ShipyardTwin
             _pitch = Mathf.Clamp(_pitch - pixels.y * degreesPerPixel, -5f, 65f);
         }
 
-        private bool TryStep(Vector3 offset)
+        private bool TryStep(Vector3 offset, float radius, Vector3 tail)
         {
-            if (!FindStep(_feet, offset, out var ground)) return false;
+            if (!FindStep(_feet, offset, radius, out var ground)) return false;
+            if (tail != Vector3.zero && !HasRoom(ground, radius, StepUp, tail)) return false;
             _feet = ground;
             return true;
         }
 
-        private static bool FindStep(Vector3 feet, Vector3 offset, out Vector3 ground)
+        private static bool FindStep(Vector3 feet, Vector3 offset, out Vector3 ground) => FindStep(feet, offset, Radius, out ground);
+
+        private static bool FindStep(Vector3 feet, Vector3 offset, float radius, out Vector3 ground)
         {
             var candidate = feet + offset;
             return TryGround(candidate + Vector3.up * StepUp, StepUp + StepDown, out ground) &&
-                   !Physics.CapsuleCast(LowerBody(feet, StepUp), UpperBody(feet), Radius, offset.normalized,
-                       offset.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && HasRoom(ground);
+                   !Physics.CapsuleCast(LowerBody(feet, StepUp, radius), UpperBody(feet, radius), radius, offset.normalized,
+                       offset.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                   HasRoom(ground, radius, 0.12f, Vector3.zero);
         }
 
         private static bool TryFindSpawn(Vector3 near, float heading, out Vector3 ground)
@@ -107,10 +132,17 @@ namespace ShipyardTwin
             return true;
         }
 
-        private static bool HasRoom(Vector3 feet) => !Physics.CheckCapsule(LowerBody(feet, 0.12f), UpperBody(feet),
-            Radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        private static bool HasRoom(Vector3 feet) => HasRoom(feet, Radius, 0.12f, Vector3.zero);
 
-        private static Vector3 LowerBody(Vector3 feet, float clearance) => feet + Vector3.up * (Radius + clearance);
-        private static Vector3 UpperBody(Vector3 feet) => feet + Vector3.up * (BodyHeight - Radius);
+        /// <summary>No collider in the body capsule standing at <paramref name="feet"/> + <paramref name="offset"/>.</summary>
+        private static bool HasRoom(Vector3 feet, float radius, float clearance, Vector3 offset)
+        {
+            var at = feet + offset;
+            return !Physics.CheckCapsule(LowerBody(at, clearance, radius), UpperBody(at, radius), radius,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private static Vector3 LowerBody(Vector3 feet, float clearance, float radius = Radius) => feet + Vector3.up * (radius + clearance);
+        private static Vector3 UpperBody(Vector3 feet, float radius = Radius) => feet + Vector3.up * Mathf.Max(BodyHeight - radius, radius + 0.6f);
     }
 }

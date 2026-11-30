@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>야드 셔틀 · SIWS</title>
+<link rel="stylesheet" href="/design/siws.css">
+<script src="/design/siws-theme.js"></script>
+<style>
+:root{color-scheme:light;--ink:var(--siws-text);--muted:var(--siws-text-muted);--line:var(--siws-line);--blue:var(--siws-info-solid);--accent:var(--blue)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--siws-bg-muted);color:var(--ink);font:16px/1.55 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+/* Global header, navigation, session menu and brand lockup: /design/siws.css */
+:root{--page:var(--siws-bg-muted);--panel:var(--siws-bg-surface);--soft:var(--siws-bg-page);--ink-3:var(--siws-text-subtle);--run:var(--siws-success);--run-bg:var(--siws-success-bg);--idle:var(--siws-neutral);--idle-bg:var(--siws-neutral-bg);--fix:var(--siws-warning);--fix-bg:var(--siws-warning-bg)}
+:root{
+  --page:var(--siws-bg-muted);--panel:var(--siws-bg-surface);--soft:var(--siws-bg-page);--line-2:var(--siws-line-strong);--ink-3:var(--siws-text-subtle);
+  --walk:var(--siws-walk);--drive:var(--siws-drive);--origin:var(--siws-origin);--dest:var(--siws-destination);--live:var(--siws-live);
+  --run:var(--siws-success);--run-bg:var(--siws-success-bg);--idle:var(--siws-neutral);--idle-bg:var(--siws-neutral-bg);--fix:var(--siws-warning);--fix-bg:var(--siws-warning-bg);
+  --dur-fast:var(--siws-dur-fast);--dur-base:var(--siws-dur-base);--dur-slow:var(--siws-dur-slow);--ease-out:var(--siws-ease-out);--ease-io:var(--siws-ease-in-out);
+  --hud-bg:rgba(13,30,45,.9);--glass:rgba(255,255,255,.92);--shadow:0 10px 30px rgba(16,40,62,.18);
+}
+body{background:var(--page)}
+main{max-width:none;margin:0;padding:0}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--siws-focus);outline-offset:2px}
+.muted{color:var(--muted);font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.badge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--c,var(--blue));color:var(--siws-text-inverse);font-size:12px;font-weight:800;line-height:1}
+.status{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:750;white-space:nowrap;transition:background var(--dur-base),color var(--dur-base)}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.status.run{color:var(--run);background:var(--run-bg)}.status.idle{color:var(--idle);background:var(--idle-bg)}.status.fix{color:var(--fix);background:var(--fix-bg)}
+.tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;background:var(--siws-warning-bg);color:var(--siws-warning);vertical-align:1px}
+.tag.ok{background:var(--siws-success-bg);color:var(--run)}
+
+/* top line */
+.topline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px clamp(12px,2vw,24px) 10px}
+.topline h1{font-size:22px;letter-spacing:-.04em}
+.topline .stats{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.topline .stats div{display:flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--siws-bg-surface);font-size:12.5px}
+.topline dt{color:var(--muted)}.topline dd{margin:0;font-weight:800;font-variant-numeric:tabular-nums}
+.topline .assume{margin-left:auto;font-size:12px;color:var(--siws-warning)}
+
+/* workspace: map + side panel */
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:12px;padding:0 clamp(12px,2vw,24px) 16px;height:calc(100dvh - var(--siws-header-h) - 58px);min-height:560px;transition:grid-template-columns var(--dur-slow) var(--ease-out)}
+.workspace[data-ui=guide]{grid-template-columns:minmax(0,1fr) 330px}
+.mapbox{position:relative;border-radius:16px;overflow:hidden;background:#17384b;box-shadow:var(--shadow);isolation:isolate}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
+#map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#map .world{will-change:transform}
+#map .screen,#map .world-live{pointer-events:none}
+#map .screen .marker{pointer-events:auto}
+#map.dragging{cursor:grabbing}#map.picking{cursor:crosshair}
+#map .photo{opacity:.75}
+.facility{fill:#a9cde2;fill-opacity:.14;stroke:#c4dce9;stroke-opacity:.55;stroke-width:1.2;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity var(--dur-base),stroke var(--dur-base)}
+.facility:hover{fill-opacity:.28}
+.facility.selected{fill:#ffd45c;fill-opacity:.32;stroke:#ffd45c;stroke-width:2.5;stroke-opacity:1}
+.facility.dim{fill-opacity:.07}
+.road{fill:none;stroke:#d8e5ee;stroke-opacity:.42;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.road.closed{stroke:#e57361;stroke-opacity:.85;stroke-dasharray:6 6}
+.line{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;transition:opacity var(--dur-slow)}
+.routes.dim .line{opacity:.18}
+.plan .casing{stroke:#0e2233;stroke-opacity:.55}
+.plan .walk{stroke:#fff;stroke-dasharray:1 9}
+.plan .walk-under{stroke:var(--walk)}
+.plan .drive{stroke:var(--drive)}
+.plan .done{stroke:#8ea2b0;stroke-opacity:.9}
+.plan .preview{stroke:#fff;stroke-dasharray:4 8;stroke-opacity:.8}
+
+/* screen layer: html labels + svg markers */
+.labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.label{position:absolute;left:0;top:0;padding:2px 7px;border-radius:6px;background:rgba(12,30,44,.72);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;line-height:1.35;transition:opacity var(--dur-base);will-change:transform}
+.label small{display:block;font-size:10.5px;font-weight:600;color:#bcd0de}
+.label.stop{background:rgba(255,255,255,.94);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.label.near{background:rgba(21,104,165,.86)}
+.label.sel{background:#ffd45c;color:#3b2a00}
+.label.hide{opacity:0}
+.marker{cursor:pointer}
+.marker .ring{transform-box:fill-box;transform-origin:center}
+.pulse{animation:pulse 2s var(--ease-out) infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(2.8)}}
+.pop-in{animation:pop var(--dur-slow) cubic-bezier(.34,1.56,.64,1) both;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+.bus{transition:opacity var(--dur-base)}
+.bus.parked{opacity:.75}
+.flow{fill:var(--siws-text-inverse);opacity:.95}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none;opacity:0}.pop-in{animation:none}}
+
+/* overlays */
+.overlay{position:absolute;z-index:2;transition:transform var(--dur-slow) var(--ease-out),opacity var(--dur-slow) var(--ease-out)}
+.overlay[data-shown=false]{opacity:0;pointer-events:none}
+.cam{top:12px;right:12px;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--glass);box-shadow:var(--shadow)}
+.cam button{min-height:34px;padding:4px 10px;border:0;border-radius:8px;background:transparent;font-size:12.5px;font-weight:750;color:var(--muted)}
+.cam button[aria-pressed=true]{background:var(--ink);color:var(--siws-text-inverse)}
+.cam button:disabled{opacity:.35;cursor:default}
+.zoom{right:12px;top:62px;display:grid;border-radius:10px;overflow:hidden;background:var(--glass);box-shadow:var(--shadow)}
+.zoom button{width:36px;height:34px;border:0;background:transparent;font-size:18px;font-weight:700;color:var(--ink)}
+.zoom button+button{border-top:1px solid var(--line)}
+.legend{pointer-events:none;left:12px;bottom:calc(var(--simbar-h,48px) + 24px);display:flex;flex-wrap:wrap;gap:4px 12px;max-width:min(560px,70%);padding:6px 10px;border-radius:10px;background:rgba(12,30,44,.66);color:#dce8f0;font-size:11.5px}
+.legend i{display:inline-block;width:18px;height:0;margin-right:5px;vertical-align:3px;border-top:3px solid}
+.legend .w{border-top:3px dotted var(--walk)}.legend .d{border-color:var(--drive)}.legend .r{border-color:#7fb6e6}.legend .x{border-top:3px dashed #e57361}
+
+/* simulation bar */
+.simbar{left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:14px;background:var(--hud-bg);color:#fff;box-shadow:var(--shadow);font-size:12.5px}
+.simbar button{min-height:34px;min-width:34px;padding:3px 10px;border:1px solid rgba(255,255,255,.16);border-radius:9px;background:rgba(255,255,255,.06);color:#fff;font-weight:750}
+.simbar button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.simbar .time{min-width:84px;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.simbar .live{color:#ff9d8f}.simbar .live[aria-pressed=true]{background:var(--live);border-color:var(--live);color:#fff}
+.simbar input[type=range]{flex:1;min-width:80px;accent-color:#7fc4ff}
+.simbar select{min-height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-weight:750;padding:0 6px}
+.simbar select option{color:#000}
+
+/* HUD */
+.hud{top:12px;left:12px;width:min(380px,calc(100% - 24px));padding:12px 14px;border-radius:16px;background:var(--hud-bg);color:#fff;box-shadow:var(--shadow);transform-origin:top left}
+.hud[data-shown=false]{transform:translateY(-12px) scale(.98)}
+.hud .phase{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.02em;color:#9fd2ff}
+.hud .phase .dot{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:beat 1.6s infinite}
+@keyframes beat{0%{box-shadow:0 0 0 0 rgba(159,210,255,.6)}100%{box-shadow:0 0 0 10px rgba(159,210,255,0)}}
+.hud h2{margin:6px 0 2px;font-size:19px;letter-spacing:-.02em}
+.hud .sub{color:#bcd0de;font-size:12.5px}
+.hud dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 0}
+.hud dl div{padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.07)}
+.hud dt{font-size:11px;color:#9fb5c6}.hud dd{margin:1px 0 0;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud .bar{position:relative;height:6px;margin-top:10px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+.hud .bar span{position:absolute;inset:0 auto 0 0;border-radius:3px;background:linear-gradient(90deg,#7fc4ff,#fff);transition:width var(--dur-fast) linear}
+.hud .bar i{position:absolute;top:0;bottom:0;width:2px;background:rgba(13,30,45,.9)}
+.hud .actions{display:flex;gap:6px;margin-top:10px}
+.hud .actions button{flex:1;min-height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-weight:750}
+.hud .actions .go{background:#fff;color:var(--ink)}
+.hud.arrived .phase{color:#8fe3b0}
+.hud .check{display:inline-grid;place-items:center;width:42px;height:42px;margin:4px 0;border-radius:50%;background:var(--siws-origin);color:#fff;font-size:22px;animation:pop var(--dur-slow) cubic-bezier(.34,1.56,.64,1) both}
+.swap-in{animation:swapIn var(--dur-base) var(--ease-out) both}
+@keyframes swapIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.swap-in,.hud .phase .dot{animation:none}}
+
+/* context card (selected facility / stop / bus / point) */
+.context{left:12px;bottom:calc(var(--simbar-h,48px) + 24px);width:min(360px,calc(100% - 24px));padding:12px 14px;border-radius:16px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(6px);transform-origin:bottom left}
+.context[data-shown=false]{transform:translateY(14px) scale(.97)}
+.context .head{display:flex;align-items:flex-start;gap:10px}
+.context .kind{font-size:11.5px;font-weight:800;color:var(--muted)}
+.context h3{font-size:17px;letter-spacing:-.02em}
+.context .close{margin-left:auto;width:30px;height:30px;border:0;border-radius:8px;background:transparent;font-size:18px;color:var(--muted)}
+.context .rows{display:grid;gap:4px;margin-top:8px;font-size:13px}
+.context .rows div{display:flex;justify-content:space-between;gap:10px}
+.context .rows span:first-child{color:var(--muted)}
+.context .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.context .acts button{flex:1;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--siws-bg-surface);font-size:13px;font-weight:750}
+.context .acts .from{border-color:var(--origin);color:var(--origin)}.context .acts .to{border-color:var(--dest);color:var(--dest)}
+.workspace[data-ui=guide] .legend{opacity:0;pointer-events:none}
+
+/* side panel */
+.side{display:flex;flex-direction:column;min-height:0;border-radius:16px;background:var(--siws-bg-surface);border:1px solid var(--line);overflow:hidden;transition:transform var(--dur-slow) var(--ease-out)}
+.tabs{display:flex;gap:2px;margin:10px 10px 0;padding:4px;border-radius:11px;background:var(--soft);flex:none}
+.tabs button{flex:1;min-height:38px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13.5px;font-weight:750;transition:background var(--dur-fast),color var(--dur-fast)}
+.tabs button[aria-selected=true]{background:var(--siws-bg-surface);color:var(--ink);box-shadow:0 1px 3px #17374d26}
+.views{position:relative;flex:1;min-height:0;overflow:auto;padding:12px}
+.view{animation:swapIn var(--dur-base) var(--ease-out) both}
+.list{display:grid;gap:8px}
+.card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 11px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--siws-bg-surface);text-align:left;transition:border-color var(--dur-fast),box-shadow var(--dur-fast),transform var(--dur-fast)}
+.card:hover{border-color:var(--line-2)}
+.card[aria-pressed=true]{border-color:var(--c,var(--blue));box-shadow:inset 0 0 0 1px var(--c,var(--blue))}
+.card strong{display:block;font-size:14px}
+.card .muted{display:block;font-size:12px}
+.route-badge{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--c);color:var(--siws-text-inverse);font-size:16px;font-weight:850}
+.icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--c,var(--siws-text-subtle)) 14%,var(--siws-bg-surface));color:var(--c,var(--siws-text-subtle))}
+.icon svg{width:22px;height:22px}
+.section{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--soft);margin:8px 0}
+.seg button{flex:1;min-height:34px;border:0;border-radius:7px;background:transparent;font-size:12.5px;font-weight:750;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--siws-bg-surface);color:var(--c,var(--blue));box-shadow:0 1px 3px #17374d26}
+.timeline{list-style:none;margin:6px 0 0;padding:0}
+.timeline li{position:relative}
+.timeline li::before{content:"";position:absolute;left:15px;top:0;bottom:0;width:4px;background:var(--c);opacity:.85}
+.timeline li:first-child::before{top:50%}.timeline li:last-child::before{bottom:50%}
+.timeline button{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 8px 4px 0;border:0;border-radius:9px;background:transparent;text-align:left}
+.timeline button:hover{background:var(--soft)}
+.timeline .node{justify-self:center;width:15px;height:15px;border-radius:50%;background:var(--siws-bg-surface);border:4px solid var(--c)}
+.timeline .name{font-size:13.5px;font-weight:650}.timeline .leg{display:block;font-size:11.5px;color:var(--ink-3);font-weight:500}
+.timeline .when{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.next{display:grid;gap:6px;margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--c,var(--blue)) 8%,var(--siws-bg-surface))}
+.next .big{font-size:21px;font-weight:800;color:var(--c,var(--blue));font-variant-numeric:tabular-nums}
+.next .big small{font-size:12.5px;font-weight:650;color:var(--muted);margin-left:6px}
+.times{display:flex;flex-wrap:wrap;gap:5px}
+.times time{padding:2px 8px;border-radius:6px;background:var(--siws-bg-surface);font-size:12.5px;font-variant-numeric:tabular-nums}
+
+/* route finder */
+.find{display:grid;gap:6px}
+.field{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:4px 5px 4px 8px;border:1px solid var(--line);border-radius:12px;background:var(--siws-bg-surface);transition:border-color var(--dur-fast),box-shadow var(--dur-fast)}
+.field:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #1568a522}
+.field input{min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:var(--ink);padding:6px 0}
+.field .about{grid-column:2/-1;margin:-4px 0 2px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);color:var(--siws-text-inverse);font-size:11px;font-weight:900}
+.pin span{transform:rotate(45deg)}
+.pin.start{background:var(--origin)}.pin.end{background:var(--dest)}
+.mini{min-height:30px;padding:2px 9px;border:1px solid var(--line);border-radius:8px;background:var(--soft);font-size:12px;font-weight:750;color:var(--muted)}
+.mini[aria-pressed=true]{background:var(--siws-warning-bg);border-color:var(--siws-warning-solid);color:var(--siws-warning)}
+.clear{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:16px}
+.find-tools{display:flex;gap:6px;align-items:center}
+.find-tools .primary{margin-left:auto}
+.primary{min-height:38px;padding:5px 16px;border:0;border-radius:10px;background:var(--blue);color:var(--siws-text-inverse);font-weight:800}
+.primary:disabled{opacity:.45;cursor:default}
+.suggest{position:absolute;z-index:5;left:0;right:0;margin:0;padding:4px;list-style:none;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--siws-bg-surface);box-shadow:var(--shadow)}
+.suggest li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;font-size:13.5px;cursor:pointer}
+.suggest li[aria-selected=true],.suggest li:hover{background:var(--soft)}
+.suggest small{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.modes{display:flex;gap:4px;margin:10px 0 6px}
+.modes button{flex:1;min-height:32px;border:1px solid var(--line);border-radius:999px;background:var(--siws-bg-surface);font-size:12.5px;font-weight:750;color:var(--muted)}
+.modes button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--siws-text-inverse)}
+.modes button{display:inline-flex;align-items:center;justify-content:center;gap:3px}
+.modes button svg{width:18px;height:18px;flex:none}
+.modes button:disabled{opacity:.35;cursor:default}
+.modes .plus{font-weight:800;font-size:12px}
+.find-status{font-size:12.5px;color:var(--muted);min-height:18px}
+.find-status.error{color:var(--siws-danger)}
+.option{grid-template-columns:minmax(0,1fr) auto}
+.option .total{font-size:24px;font-weight:850;letter-spacing:-.02em;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.option .total small{font-size:12.5px;font-weight:650;color:var(--muted)}
+.option .total em{display:block;font-style:normal;font-size:11.5px;font-weight:650;color:var(--muted);margin-top:4px}
+.breakdown{display:flex;height:7px;margin:7px 0 5px;border-radius:4px;overflow:hidden;background:var(--soft)}
+.breakdown span{display:block;height:100%}
+.breakdown .walk{background:var(--walk)}.breakdown .wait{background:repeating-linear-gradient(45deg,var(--siws-line-strong) 0 3px,var(--siws-neutral-bg) 3px 6px)}.breakdown .drive{background:var(--drive)}
+.facts{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:11.5px;color:var(--muted)}
+.facts b{color:var(--ink);font-weight:750}
+.steps{list-style:none;margin:10px 0 0;padding:0}
+.steps li{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--siws-line-subtle);font-size:13px;transition:background var(--dur-base)}
+.steps li.now{background:var(--siws-bg-hover);border-radius:8px}
+.steps .ico{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--soft);color:var(--muted);font-size:11px;font-weight:850}
+.steps .walk .ico{background:var(--siws-info-bg);color:var(--siws-info)}.steps .ride .ico{background:var(--c);color:var(--siws-text-inverse)}.steps .drive .ico{background:var(--siws-warning-bg);color:var(--siws-warning)}
+.steps strong{display:block;font-size:13.5px}
+.steps time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.guide-cta{position:sticky;bottom:-12px;z-index:3;display:flex;gap:6px;margin:10px -12px -12px;padding:12px;background:linear-gradient(transparent,var(--siws-bg-surface) 35%)}
+.guide-cta .primary{flex:1}
+
+/* vehicle detail */
+.detail{padding:16px clamp(12px,3vw,32px) 32px;max-width:1240px;margin:auto;animation:swapIn var(--dur-slow) var(--ease-out) both}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:38px;margin:0 0 8px -8px;padding:4px 10px 4px 6px;border:0;border-radius:8px;background:transparent;color:var(--blue);font-weight:750}
+.detail-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.detail-head h1{font-size:30px;letter-spacing:-.04em}
+.detail-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:14px;align-items:start}
+.panel{background:var(--siws-bg-surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.viewer{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;touch-action:pan-y;user-select:none;cursor:grab;background:radial-gradient(ellipse at 50% 38%,#fff 0%,#e9f0f5 62%,#d5e1ea 100%)}
+.viewer canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.viewer-badge{position:absolute;left:12px;top:12px;font:800 12px/1 system-ui;padding:6px 9px;border-radius:999px;background:#10283ed1;color:#fff}
+.viewer-foot{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between}
+.viewer-foot strong{font-size:13px;padding:5px 10px;border-radius:999px;background:#ffffffd9}
+.viewer-foot button{min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:#ffffffe6;font-size:12.5px;font-weight:700}
+.viewer-status{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--muted);font-size:13px}
+.viewer-status[hidden]{display:none}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0 0}
+.kv div{padding:9px 11px;border-radius:10px;background:var(--soft)}
+.kv dt{font-size:12px;color:var(--muted)}.kv dd{margin:2px 0 0;font-size:15px;font-weight:750}
+.notice{max-width:560px;margin:60px auto;padding:22px;text-align:center;background:var(--siws-bg-surface);border:1px solid var(--line);border-radius:14px}
+.notice a{display:inline-flex;margin-top:12px;padding:9px 16px;border-radius:9px;background:var(--blue);color:var(--siws-text-inverse);font-weight:700;text-decoration:none}
+
+/* tablet and phone: map on top, the panel becomes a sheet that collapses while guiding */
+@media (max-width:980px){
+  .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto;height:auto}
+  .workspace[data-ui=guide]{grid-template-columns:minmax(0,1fr)}
+  .side{max-height:none}
+  .views{max-height:none;overflow:visible}
+  .workspace[data-ui=guide] .side .views{max-height:0;padding:0;overflow:hidden}
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
+  .legend{display:none}
+  .context{bottom:calc(var(--simbar-h,48px) + 20px)}
+}
+@media (max-width:640px){
+  .topline{padding:10px 12px 6px}.topline h1{font-size:19px}.topline .assume{flex-basis:100%;margin:0}
+  .workspace{padding:0 8px 12px;grid-template-rows:68vh auto}
+  .cam{left:8px;right:auto;top:auto;bottom:calc(var(--simbar-h,84px) + 16px)}
+  .cam button{padding:4px 7px;font-size:11.5px}
+  .zoom{top:8px;right:8px}
+  .simbar{left:8px;right:8px;bottom:8px;gap:5px;padding:6px 7px;flex-wrap:wrap}
+  .simbar input[type=range]{order:9;flex-basis:100%}
+  .hud{top:8px;left:8px;width:calc(100% - 64px);padding:10px 12px}
+  .hud dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .context{left:8px;right:8px;width:auto;bottom:calc(var(--simbar-h,84px) + 62px)}
+}
+/* SIWS design system alignment — docs/design-system/shuttle.md */
+:root{--panel:var(--siws-bg-surface);--soft:var(--siws-bg-subtle);--hud-bg:var(--siws-bg-hud);--glass:var(--siws-bg-glass);--shadow:var(--siws-shadow-float)}
+body{font-family:var(--siws-font-sans)}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="hoon-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".973 0 0 0 .027  0 .639 0 0 .361  0 0 .596 0 .404  0 0 0 1 0"/></filter></svg>
+<header class="siws-header">
+  <a class="hoon-lockup" href="/" aria-label="Hoon Heavy Industries 포털 홈">
+    <span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt="" width="36" height="36"><b>oon</b></span>
+    <span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span>
+  </a>
+  <nav class="siws-nav" aria-label="SIWS 화면 이동">
+    <a href="/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
+    <a href="/control"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산 관제</span></a>
+    <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
+    <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
+    <a href="/shuttle/" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+  </nav>
+  <div class="siws-session">
+    <a id="sign-in" class="siws-session-action" href="/">로그인</a>
+    <details id="shuttle-account" hidden>
+      <summary class="siws-session-action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg><span id="viewer"></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></summary>
+      <div class="siws-account-panel">
+        <p id="account-info"></p>
+        <button id="logout" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9"/></svg>로그아웃</button>
+        <p id="account-status" role="status" hidden></p>
+      </div>
+    </details>
+  </div>
+</header>
+<main>
+  <div class="notice" id="status" role="status">노선 정보를 불러오는 중입니다.</div>
+  <div id="home" hidden>
+    <div class="topline">
+      <h1>야드 셔틀 · 길찾기</h1>
+      <dl class="stats" aria-label="셔틀 현황">
+        <div><dt>노선</dt><dd id="stat-routes"></dd></div>
+        <div><dt>정류장</dt><dd id="stat-stops"></dd></div>
+        <div><dt>운행 중</dt><dd id="stat-moving"></dd></div>
+        <div><dt>정비</dt><dd id="stat-fix"></dd></div>
+      </dl>
+      <span class="assume" id="assume"></span>
+    </div>
+    <section class="workspace" id="workspace" data-ui="browse">
+      <div class="mapbox" id="mapbox">
+        <div id="map" role="application" aria-label="야드 지도. 끌어서 이동, 휠이나 두 손가락으로 확대합니다." data-camera="overview">
+          <svg class="world" id="world-svg"><g id="world">
+            <g id="layer-photo"></g><g id="layer-facilities"></g><g id="layer-roads"></g><g id="layer-routes" class="routes"></g>
+          </g></svg>
+          <svg class="world-live" id="plan-svg"><g id="world-live"><g id="layer-plan" class="plan"></g></g></svg>
+          <svg class="screen" id="screen-svg"><g id="screen"><g id="layer-flow"></g><g id="layer-stops"></g><g id="layer-buses"></g><g id="layer-marks"></g></g></svg>
+        </div>
+        <div class="labels" id="labels" aria-hidden="true"></div>
+        <div class="overlay hud" id="hud" data-shown="false" aria-live="polite"></div>
+        <div class="overlay cam" role="group" aria-label="카메라">
+          <button type="button" data-cam="overview" aria-pressed="true">전체 지도</button>
+          <button type="button" data-cam="route" aria-pressed="false" disabled>전체 경로</button>
+          <button type="button" data-cam="follow" aria-pressed="false" disabled>추적</button>
+          <button type="button" data-cam="free" aria-pressed="false">자유</button>
+        </div>
+        <div class="overlay zoom"><button type="button" id="zoom-in" aria-label="확대">+</button><button type="button" id="zoom-out" aria-label="축소">−</button></div>
+        <div class="overlay legend" data-shown="true">
+          <span><i class="w"></i>도보</span><span><i class="r"></i>셔틀(노선 색)</span><span><i class="d"></i>차량</span><span><i class="x"></i>통행 금지</span>
+        </div>
+        <div class="overlay context" id="context" data-shown="false" role="dialog" aria-label="선택한 위치"></div>
+        <div class="overlay simbar" role="group" aria-label="시뮬레이션 시간">
+          <button type="button" id="sim-play" aria-label="일시정지">❚❚</button>
+          <span class="time num" id="sim-time">--:--:--</span>
+          <input type="range" id="sim-seek" min="300" max="1410" step="0.25" aria-label="시뮬레이션 시각">
+          <select id="sim-rate" aria-label="배속"><option value="1">×1</option><option value="10">×10</option><option value="30">×30</option><option value="60">×60</option><option value="120">×120</option></select>
+          <button type="button" id="sim-reset" title="안내 시작 시각(없으면 첫차 전)으로">초기화</button>
+          <button type="button" class="live" id="sim-live" aria-pressed="true">● 실시간</button>
+        </div>
+      </div>
+      <aside class="side" id="side" aria-label="셔틀 정보와 길찾기">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-find" aria-controls="views">길찾기</button>
+          <button type="button" role="tab" id="tab-routes" aria-controls="views">노선</button>
+          <button type="button" role="tab" id="tab-stops" aria-controls="views">정류장</button>
+          <button type="button" role="tab" id="tab-fleet" aria-controls="views">셔틀</button>
+        </div>
+        <div class="views" id="views" role="tabpanel"></div>
+      </aside>
+    </section>
+  </div>
+  <section class="detail" id="detail" hidden></section>
+</main>
+<script type="module">
+import {DURATION, onFrame, reducedMotion, tween, dampAngle} from '/shuttle/nav/motion.js';
+import {Projection, measure, pointAt, slice, locate, footprint, inside, placeLabels, dist} from '/shuttle/nav/spatial.js';
+import {SimulationClock, hhmm} from '/shuttle/nav/clock.js';
+import {Fleet, MOVING} from '/shuttle/nav/fleet.js';
+import {NavigationSession, PHASE_LABEL} from '/shuttle/nav/navigation.js';
+import {MapCamera} from '/shuttle/nav/camera.js';
+
+const $ = id => document.getElementById(id);
+// Bottom overlays (camera bar, legend, context card) stack above the sim bar at its measured height:
+// it wraps to more rows on narrow screens, and fixed offsets would let the bars overlap.
+new ResizeObserver(([entry]) => $('mapbox').style.setProperty('--simbar-h', `${Math.ceil(entry.target.offsetHeight)}px`))
+  .observe(document.querySelector('.simbar'));
+const NS = 'http://www.w3.org/2000/svg';
+const BASE_SITE = {lat: 34.833114, lon: 128.59749, x_axis_bearing_deg: 235};
+const STATUS_CLASS = {'운행': 'run', '대기': 'idle', '정비': 'fix'};
+const MODEL = {'소형 셔틀': 'shuttleSmall', '중형 전기버스': 'shuttleElectric', '대형 버스': 'shuttleCoach'};
+const KIND_PRIORITY = {'도크': 1, '안벽': 1, '작업장': 2, '창고': 2, '야드': 3};
+const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+const BUS_PATH = 'M-11,-6 L7,-6 Q11,-6 12,-2 L12,2 Q11,6 7,6 L-11,6 Q-12,6 -12,4 L-12,-4 Q-12,-6 -11,-6 Z';
+const WALKER = 'M0,-9 a2.4,2.4 0 1,1 0.01,0 M-1.2,-5 L2,-5 L3,1 L1.4,1 L1.6,8 L-0.4,8 L-0.6,3 L-1.6,8 L-3.4,8 L-2.4,1 L-3.6,0 Z';
+
+// ------------------------------------------------------------------ state
+const S = {
+  token: null, headers: {}, network: null, schedule: null, spatial: null, proj: null, origin: [0, 0],
+  stops: new Map(), routes: [], routeById: new Map(), vehicles: [], facilities: [], places: [], placeByRef: new Map(),
+  fleet: null, clock: null, camera: null,
+  tab: 'find', selected: null, routeFocus: null, routeBack: false, stopFocus: null,
+  find: {from: null, to: null, picking: null, result: null, option: 0, filter: 'all', active: null},
+  session: null, guiding: false, revealing: 0, busPose: new Map(), labelsDirty: true, lastLabels: 0, lastPhase: null,
+};
+
+// ------------------------------------------------------------------ small helpers
+function el(tag, text = '', className = '') {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== '' && text !== null && text !== undefined) n.textContent = text;
+  return n;
+}
+function svg(tag, parent, attrs = {}) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  parent?.append(n);
+  return n;
+}
+const local = (x, y) => { const [px, py] = S.proj.world(x, y); return [px - S.origin[0], py - S.origin[1]]; };
+const yardOf = ([lx, ly]) => S.proj.yard(lx + S.origin[0], ly + S.origin[1]);
+const pts = path => path.map(p => local(p[0], p[1]).map(v => v.toFixed(2)).join(',')).join(' ');
+const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+const mins = m => m < 1 ? Math.max(0, Math.round(m * 60)) + '초' : Math.round(m) + '분';
+const stopName = id => S.stops.get(id)?.name ?? id;
+const compass = heading => COMPASS[Math.round((((S.proj.site.x_axis_bearing_deg - heading) % 360 + 360) % 360) / 45) % 8];
+function badge(route, small = true) {
+  const b = el('span', route.id, small ? 'badge' : 'route-badge');
+  b.style.setProperty('--c', route.color);
+  return b;
+}
+function statusBadge(text) { return el('span', text, 'status ' + (STATUS_CLASS[text] || (['정비'].includes(text) ? 'fix' : MOVING.has(text) || text === '정차' ? 'run' : 'idle'))); }
+function swap(node) { node.classList.remove('swap-in'); void node.offsetWidth; node.classList.add('swap-in'); }
+// Hidden overlays drop their entry animation: its fill would otherwise hold them visible.
+function show(node, on) { node.dataset.shown = String(on); if (!on) node.classList.remove('swap-in'); }
+
+// Facilities and stops near a yard point: the building it is in (or the nearest within 150 m) and the nearest stop.
+function nearby(x, y) {
+  let facility = S.facilities.find(f => inside(f.corners, [x, y]));
+  let best = facility ? 0 : Infinity;
+  if (!facility) for (const f of S.facilities) { const d = dist([f.x, f.y], [x, y]); if (d < best && d < 150) { best = d; facility = f; } }
+  let stop = null, sd = Infinity;
+  for (const s of S.stops.values()) { const d = dist([+s.x, +s.y], [x, y]); if (d < sd) { sd = d; stop = s; } }
+  return {facility, facilityDistance: best, stop, stopDistance: sd};
+}
+function describe(x, y) {
+  const n = nearby(x, y);
+  const at = n.facility ? (n.facilityDistance === 0 ? n.facility.name : n.facility.name + ' 부근') : '야드 도로';
+  return {at, stop: n.stop, stopDistance: n.stopDistance, text: at + (n.stop ? ` · 가까운 정류장 ${n.stop.name} ${Math.round(n.stopDistance)} m(직선)` : '')};
+}
+
+// ------------------------------------------------------------------ static map layers
+function buildMap() {
+  const site = S.proj.site;
+  S.origin = S.proj.world(0, 0);
+  const photo = $('layer-photo');
+  if (S.imagery) {
+    const x = S.imagery.tile_x0 * 256 - S.origin[0], y = S.imagery.tile_y0 * 256 - S.origin[1];
+    svg('image', photo, {class: 'photo', href: '/map/twin-satellite.jpg', x, y, width: S.imagery.size_px, height: S.imagery.size_px});
+  }
+  const fl = $('layer-facilities');
+  for (const f of S.facilities) {
+    const poly = svg('polygon', fl, {class: 'facility', points: pts(f.corners), 'data-id': f.location});
+    poly.addEventListener('click', e => {
+      if (S.camera.wasDrag()) return;
+      const place = S.placeByRef.get('place:' + f.location);
+      if (S.find.picking && place?.routable) { e.stopPropagation(); return choosePoint({...place}); }
+      if (!S.find.picking) { e.stopPropagation(); select({type: 'facility', id: f.location}); }
+    });
+    f.node = poly;
+  }
+  const rl = $('layer-roads');
+  for (const link of S.spatial?.links ?? []) {
+    svg('polyline', rl, {class: 'road' + (link.access === '통행 금지' ? ' closed' : ''), points: pts(link.path),
+      'stroke-width': Math.max(2.5, link.width_m * .45)});
+  }
+  drawRoutes();
+  void site;
+}
+
+function drawRoutes() {
+  const layer = $('layer-routes');
+  layer.replaceChildren();
+  for (const r of S.routes) {
+    const focus = S.routeFocus && S.routeFocus !== r;
+    const g = svg('g', layer, {opacity: focus ? .25 : 1});
+    for (const leg of r.legs) {
+      const dash = leg.path_source === '직선 추정' ? '8 8' : '';
+      svg('polyline', g, {class: 'line', points: pts(leg.path), stroke: '#fff', 'stroke-width': S.routeFocus === r ? 9 : 6, 'stroke-opacity': .85, 'stroke-dasharray': dash});
+      svg('polyline', g, {class: 'line', points: pts(leg.path), stroke: r.color, 'stroke-width': S.routeFocus === r ? 6 : 3.5, 'stroke-dasharray': dash});
+    }
+  }
+}
+
+// ------------------------------------------------------------------ camera helpers
+function boundsOf(points) {
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return {x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys)};
+}
+function overviewView() {
+  const all = [...S.stops.values()].map(s => local(+s.x, +s.y)).concat((S.spatial?.links ?? []).flatMap(l => l.path.map(p => local(p[0], p[1]))));
+  return S.camera.fitView(boundsOf(all), 24, 3);
+}
+function routeView(option) {
+  const points = option.legs.flatMap(l => (l.path ?? []).map(p => local(p[0], p[1])));
+  return points.length ? S.camera.fitView(boundsOf(points), 60, 2.2) : null;
+}
+// The free map area excludes the overlays that are showing (HUD, context card, sim bar), so camera targets land
+// where they can be seen and clicked.
+function updatePadding() {
+  const box = $('mapbox').getBoundingClientRect(), small = box.width < 700;
+  const rect = id => $(id).dataset.shown === 'true' ? $(id).getBoundingClientRect() : null;
+  const hud = rect('hud'), card = rect('context');
+  const bar = document.querySelector('.simbar').getBoundingClientRect();
+  S.camera.padding = {
+    top: hud && small ? hud.height + 8 : 0,
+    left: !small && (hud || card) ? Math.max(hud?.width ?? 0, card?.width ?? 0) + 12 : 0,
+    right: small ? 0 : 60,
+    bottom: box.bottom - bar.top + 8 + (small && card ? card.height + 8 : 0),
+  };
+}
+function setCamera(mode, animate = true) {
+  const option = currentOption();
+  if (mode === 'overview') { S.camera.setMode('overview'); S.camera.flyTo(overviewView(), animate ? DURATION.camera : 0); }
+  if (mode === 'route' && option) { S.camera.setMode('route'); S.camera.flyTo(routeView(option), animate ? DURATION.camera : 0); }
+  if (mode === 'follow') {
+    const target = followTarget();
+    if (target) S.camera.follow(target, Math.max(S.camera.z, 1.6));
+  }
+  if (mode === 'free') { S.camera.cancel(); S.camera.setMode('free'); }
+  syncCameraButtons();
+}
+function followTarget() {
+  if (S.session) return () => { const st = sessionState(); return st ? local(st.x, st.y) : null; };
+  if (S.selected?.type === 'bus') {
+    const id = S.selected.id;   // the vehicle chosen now, even after the card closes
+    return () => { const b = S.fleet.state(id, S.clock.minutes); return b.x === null ? null : local(b.x, b.y); };
+  }
+  return null;
+}
+function syncCameraButtons() {
+  const mode = S.camera.mode;
+  for (const b of document.querySelectorAll('[data-cam]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.cam === mode));
+    if (b.dataset.cam === 'route') b.disabled = !currentOption();
+    if (b.dataset.cam === 'follow') b.disabled = !followTarget();
+  }
+}
+function flyToPoint(x, y, z = null) {
+  S.camera.setMode('free');
+  const zoom = z ?? Math.max(S.camera.z, 1.4), [cx, cy] = S.camera.centreFor(local(x, y), zoom);
+  S.camera.flyTo({cx, cy, z: zoom});
+  syncCameraButtons();
+}
+
+// ------------------------------------------------------------------ selection and the context card
+function select(target) {
+  // Leaving a followed bus: stop following it (the camera stays where it is).
+  if (S.selected?.type === 'bus' && !S.session && S.camera.mode === 'follow' && target?.id !== S.selected.id) { S.camera.setMode('free'); }
+  S.selected = target;
+  for (const f of S.facilities) f.node.classList.toggle('selected', target?.type === 'facility' && f.location === target.id);
+  S.labelsDirty = true;
+  renderContext();
+  if (!target) return;
+  if (target.type === 'facility') {
+    const f = S.facilities.find(x => x.location === target.id);
+    if (!S.guiding) { S.camera.setMode('free'); S.camera.flyTo(S.camera.fitView(boundsOf(f.corners.map(c => local(c[0], c[1]))), 120, 2.4)); syncCameraButtons(); }
+  } else if (target.type === 'stop') {
+    const s = S.stops.get(target.id);
+    if (!S.guiding) flyToPoint(+s.x, +s.y);
+  } else if (target.type === 'bus') {
+    if (!S.guiding) setCamera('follow');
+  }
+  syncCameraButtons();
+}
+
+function renderContext() {
+  const box = $('context'), t = S.selected;
+  if (!t || (S.guiding && t.type !== 'bus')) { show(box, false); updatePadding(); return; }
+  box.replaceChildren();
+  const head = el('div', '', 'head'), title = el('div'), close = el('button', '×', 'close');
+  close.type = 'button'; close.setAttribute('aria-label', '닫기'); close.onclick = () => select(null);
+  const rows = el('div', '', 'rows'), acts = el('div', '', 'acts');
+  const row = (k, v) => { const d = el('div'); d.append(el('span', k), el('span', v)); rows.append(d); return d; };
+  let place = null;
+  if (t.type === 'facility') {
+    const f = S.facilities.find(x => x.location === t.id);
+    const p = S.placeByRef.get('place:' + f.location);
+    title.append(el('div', f.kind + ' · ' + f.location, 'kind'), el('h3', f.name));
+    row('크기', `${Math.round(f.size_x_m)} × ${Math.round(f.size_y_m)} m`);
+    const n = nearby(f.x, f.y);
+    if (n.stop) row('가까운 정류장', `${n.stop.name} · ${Math.round(n.stopDistance)} m`);
+    const access = (S.spatial?.access ?? []).filter(a => a.target_type === '시설' && a.target === f.location);
+    row('도로 연결', access.length ? `출입구 ${access.length}곳` : '미등록(길찾기 불가)');
+    place = p ? {...p} : null;
+  } else if (t.type === 'stop') {
+    const s = S.stops.get(t.id);
+    title.append(el('div', '셔틀 정류장 · ' + s.id, 'kind'), el('h3', s.name));
+    const serving = S.routes.filter(r => r.stops.includes(s.id));
+    const r = row('노선', ''); r.lastChild.append(...serving.map(x => badge(x)));
+    for (const a of S.fleet.arrivals(s.id, S.clock.minutes, 3)) {
+      const route = S.routeById.get(a.route);
+      const v = S.vehicles.find(x => x.id === a.vehicle);
+      row(`${route?.id ?? a.route} → ${stopName(a.headsign)}`, `${hhmm(a.arr)} 도착 · ${mins(a.arr - S.clock.minutes)} 뒤${v ? ' · ' + v.name : ''}`);
+    }
+    place = S.placeByRef.get('stop:' + s.id) ?? {ref: 'stop:' + s.id, name: s.name, kind: '정류장', x: +s.x, y: +s.y};
+  } else if (t.type === 'bus') {
+    const v = S.vehicles.find(x => x.id === t.id), st = S.fleet.state(v.id, S.clock.minutes), r = S.routeById.get(st.route);
+    title.append(el('div', `${v.vehicle_type} · ${v.plate_no}`, 'kind'), el('h3', v.name));
+    const sr = row('상태', ''); sr.lastChild.append(statusBadge(st.state));
+    if (r) { const rr = row('노선', ''); rr.lastChild.append(badge(r), ' ' + r.name); }
+    if (st.next_stop) row('다음 정류장', `${stopName(st.next_stop)}${st.next_arrival ? ' · ' + hhmm(st.next_arrival) + ' 도착' : ''}`);
+    if (st.speed) row('속도', `${st.speed.toFixed(1)} km/h`);
+    const plan = S.network.plans?.find(p => p.vehicle === v.id);
+    if (plan) row('운행 계획', `${plan.first_departure}–${plan.last_departure} · 회차 ${plan.layover_min ?? 3}분 ${plan.data_basis === '가정' ? '(가정)' : ''}`);
+    const detail = el('button', '3D 상세'); detail.type = 'button'; detail.onclick = () => openBus(v.id);
+    const track = el('button', '추적'); track.type = 'button'; track.onclick = () => setCamera('follow');
+    acts.append(track, detail);
+  } else if (t.type === 'point') {
+    title.append(el('div', '지도 지점', 'kind'), el('h3', t.name));
+    row('위치', describe(t.x, t.y).text);
+    place = {ref: t.ref, name: t.name, kind: '지점', x: t.x, y: t.y};
+  }
+  if (place && !S.guiding) {
+    const from = el('button', '출발지로', 'from'), to = el('button', '도착지로', 'to');
+    from.type = to.type = 'button';
+    from.onclick = () => { setEnd('from', place); setTab('find'); };
+    to.onclick = () => { setEnd('to', place); setTab('find'); };
+    acts.prepend(from, to);
+  }
+  head.append(title, close);
+  box.append(head, rows);
+  if (acts.children.length) box.append(acts);
+  show(box, true);
+  swap(box);
+  updatePadding();
+}
+
+// ------------------------------------------------------------------ dynamic layers (every frame)
+let flowOffset = 0;
+function frame(now, dt) {
+  S.clock.tick(dt);
+  const t = S.clock.minutes;
+  renderSimbar();
+  renderBuses(t, dt);
+  renderPlan(t, dt);
+  renderMarks(t);
+  if (S.labelsDirty || now - S.lastLabels > 400) { renderLabels(); S.lastLabels = now; S.labelsDirty = false; }
+  if (S.session) renderHud(t);
+  if (now - (S.lastPanel ?? 0) > 1000) { S.lastPanel = now; refreshLive(); }
+  if (!reducedMotion()) flowOffset = (flowOffset + dt * 40) % 64;
+}
+
+function renderBuses(t, dt) {
+  const layer = $('layer-buses');
+  const seen = new Set();
+  for (const v of S.vehicles) {
+    const st = S.fleet.state(v.id, t);
+    if (st.x === null || st.state === '정비') continue;
+    seen.add(v.id);
+    let pose = S.busPose.get(v.id);
+    const target = {x: st.x, y: st.y, heading: st.heading};
+    if (!pose) {
+      // Position on the outer group (attribute), appear animation on the middle one (CSS transform), heading inside.
+      const g = svg('g', layer, {class: 'bus marker', 'data-id': v.id, role: 'button', tabindex: 0, 'aria-label': v.name});
+      g.addEventListener('click', e => { e.stopPropagation(); select({type: 'bus', id: v.id}); });
+      g.addEventListener('keydown', e => { if (e.key === 'Enter') select({type: 'bus', id: v.id}); });
+      svg('circle', g, {class: 'ring', r: 17, fill: 'none', stroke: '#fff', 'stroke-width': 2, opacity: 0});
+      const appear = svg('g', g, {class: 'pop-in'});
+      const body = svg('g', appear);
+      svg('path', body, {d: BUS_PATH, fill: '#fff', stroke: '#0f2536', 'stroke-width': 1.2});
+      svg('rect', body, {x: -9, y: -4, width: 15, height: 8, rx: 2, fill: S.routeById.get(v.route)?.color ?? '#6d8392'});
+      svg('path', body, {d: 'M8,-3 L12,0 L8,3 Z', fill: '#0f2536'});
+      pose = {...target, node: g, body};
+      S.busPose.set(v.id, pose);
+    }
+    // Position comes straight from the simulation (deterministic); only the heading is eased so it never snaps.
+    const jump = dist([pose.x, pose.y], [target.x, target.y]) > 60;
+    pose.x = target.x; pose.y = target.y;
+    pose.heading = jump || reducedMotion() ? target.heading : dampAngle(pose.heading, target.heading, .18, dt);
+    const [sx, sy] = S.camera.toScreen(local(pose.x, pose.y));
+    pose.node.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
+    pose.body.setAttribute('transform', `rotate(${S.proj.screenHeading(pose.heading).toFixed(1)}) scale(${Math.min(1.25, Math.max(.75, S.camera.z * .9)).toFixed(2)})`);
+    pose.node.classList.toggle('parked', !MOVING.has(st.state));
+    const ring = pose.node.firstChild;
+    const chosen = S.selected?.type === 'bus' && S.selected.id === v.id || S.session?.option.legs.some(l => l.vehicle?.id === v.id && (l.kind === 'ride' || l.kind === 'wait'));
+    ring.setAttribute('opacity', chosen ? 1 : 0);
+    ring.setAttribute('stroke', chosen ? '#ffd45c' : '#fff');
+    pose.state = st;
+  }
+  for (const [id, pose] of S.busPose) if (!seen.has(id)) { pose.node.remove(); S.busPose.delete(id); }
+}
+
+function currentOption() { return S.find.result?.options?.[S.find.option] ?? null; }
+
+function sessionState() { return S.session ? S.session.at(S.clock.minutes, S.fleet) : null; }
+
+// The chosen route: reveal on selection, then traveled (grey) and remaining parts while guiding, plus flow arrows.
+function renderPlan(t, dt) {
+  const layer = $('layer-plan'), flow = $('layer-flow');
+  const option = currentOption();
+  if (!option || S.tab !== 'find' && !S.session) { if (layer.childElementCount) layer.replaceChildren(); flow.replaceChildren(); return; }
+  const state = S.session ? S.session.at(t, S.fleet) : null;
+  if (S.revealing < 1) S.revealing = Math.min(1, S.revealing + dt / (reducedMotion() ? .001 : DURATION.reveal / 1000));
+  const total = option.legs.reduce((a, l) => a + (l.kind === 'wait' ? 0 : (l.distance_m ?? 0)), 0);
+  const shown = total * S.revealing, done = state ? state.travelled_m : 0;
+  const key = `${S.find.option}|${shown.toFixed(0)}|${done.toFixed(0)}`;
+  if (layer.dataset.key !== key) {
+    layer.dataset.key = key;
+    layer.replaceChildren();
+    let start = 0;
+    const doneParts = [];
+    for (const leg of option.legs) {
+      if (leg.kind === 'wait' || !leg.path?.length) continue;
+      const m = measure(leg.path), len = leg.distance_m ?? m.total, scale = m.total / Math.max(1e-6, len);
+      const from = Math.max(0, done - start) * scale, to = Math.min(len, shown - start) * scale;
+      if (to > from) {
+        const part = pts(slice(leg.path, from, to, m));
+        svg('polyline', layer, {class: 'line casing', points: part, 'stroke-width': leg.kind === 'walk' ? 8 : 12});
+        if (leg.kind === 'walk') {
+          svg('polyline', layer, {class: 'line walk-under', points: part, 'stroke-width': 4});
+          svg('polyline', layer, {class: 'line walk', points: part, 'stroke-width': 4});
+        } else {
+          svg('polyline', layer, {class: 'line ' + leg.kind, points: part, 'stroke-width': 8, stroke: leg.kind === 'ride' ? leg.color : ''});
+        }
+      }
+      if (done > start) doneParts.push(slice(leg.path, 0, Math.min(len, done - start) * scale, m));
+      start += len;
+    }
+    for (const part of doneParts) if (part.length > 1) svg('polyline', layer, {class: 'line done', points: pts(part), 'stroke-width': 5});
+  }
+  // Flow arrows: chevrons every 64 px along the remaining route, drifting in the direction of travel.
+  flow.replaceChildren();
+  if (S.revealing < 1) return;
+  let start = 0;
+  for (const leg of option.legs) {
+    if (leg.kind === 'wait' || !leg.path?.length) continue;
+    const screenPath = leg.path.map(p => S.camera.toScreen(local(p[0], p[1])));
+    const m = measure(screenPath), len = leg.distance_m ?? 1, k = m.total / Math.max(1e-6, len);
+    const from = Math.max(0, (done - start) * k);
+    for (let d = from + ((flowOffset - from) % 64 + 64) % 64; d < m.total; d += 64) {
+      const p = pointAt(screenPath, d, m);
+      if (p.x < -20 || p.y < -20 || p.x > 4000 || p.y > 4000) continue;
+      svg('path', flow, {class: 'flow', d: 'M-4,-4 L1,0 L-4,4 L-2.5,0 Z', transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.heading.toFixed(0)}) scale(1.3)`,
+        fill: leg.kind === 'walk' ? '#e9f6ff' : '#fff', opacity: leg.kind === 'walk' ? .9 : .95});
+    }
+    start += len;
+  }
+}
+
+// Markers: origin, destination (pulsing pins), the traveller (walker or highlighted ride), and the stops.
+function pin(layer, p, color, label, cls) {
+  const g = svg('g', layer, {class: 'marker ' + cls});
+  svg('circle', g, {class: 'pulse', r: 9, cx: 0, cy: 0, fill: color});
+  const head = svg('g', g, {class: 'pop-in'});
+  svg('path', head, {d: 'M0,0 C-7,-9 -11,-14 -11,-20 A11,11 0 1,1 11,-20 C11,-14 7,-9 0,0 Z', fill: color, stroke: '#fff', 'stroke-width': 2});
+  const text = svg('text', head, {x: 0, y: -16.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 800, fill: '#fff'});
+  text.textContent = label;
+  g.setAttribute('transform', `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`);
+  return g;
+}
+function renderMarks(t) {
+  const layer = $('layer-marks');
+  const key = [S.find.from?.ref, S.find.to?.ref, S.session ? 's' : '', S.find.result ? S.find.option : ''].join('|');
+  if (layer.dataset.key !== key) { layer.dataset.key = key; layer.replaceChildren(); S.marks = {}; }
+  const ends = {from: S.find.result?.from ?? S.find.from, to: S.find.result?.to ?? S.find.to};
+  for (const [which, color, label] of [['from', '#1f8a4c', '출발'], ['to', '#c2412d', '도착']]) {
+    const p = ends[which];
+    if (!p || p.x === undefined) continue;
+    const at = S.camera.toScreen(local(p.x, p.y));
+    S.marks[which] ??= pin(layer, at, color, label, which);
+    S.marks[which].setAttribute('transform', `translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`);
+  }
+  // Before a route is found a dashed line joins the two ends.
+  if (ends.from?.x !== undefined && ends.to?.x !== undefined && !S.find.result) {
+    const a = S.camera.toScreen(local(ends.from.x, ends.from.y)), b = S.camera.toScreen(local(ends.to.x, ends.to.y));
+    S.marks.link ??= svg('line', layer, {stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '6 6', opacity: .8});
+    layer.prepend(S.marks.link);
+    S.marks.link.setAttribute('x1', a[0]); S.marks.link.setAttribute('y1', a[1]); S.marks.link.setAttribute('x2', b[0]); S.marks.link.setAttribute('y2', b[1]);
+  }
+  const state = S.session ? S.session.at(t, S.fleet) : null;
+  if (state && state.phase !== 'riding') {
+    const at = S.camera.toScreen(local(state.x, state.y));
+    if (!S.marks.me) {
+      S.marks.me = svg('g', layer, {class: 'marker me'});
+      svg('circle', S.marks.me, {class: 'pulse', r: 10, fill: '#2b9be0'});
+      svg('circle', S.marks.me, {r: 13, fill: '#fff', stroke: '#2b9be0', 'stroke-width': 3});
+      S.marks.meIcon = svg('path', S.marks.me, {d: WALKER, fill: '#0f2536'});
+      S.marks.meArrow = svg('path', S.marks.me, {d: 'M16,0 L10,-5 L10,5 Z', fill: '#2b9be0'});
+      S.marks.meHeading = state.heading;
+    }
+    S.marks.me.style.display = '';
+    S.marks.meHeading = dampAngle(S.marks.meHeading, state.heading, .12, 1 / 60);
+    S.marks.me.setAttribute('transform', `translate(${at[0].toFixed(1)} ${at[1].toFixed(1)})`);
+    S.marks.meArrow.setAttribute('transform', `rotate(${S.proj.screenHeading(S.marks.meHeading).toFixed(0)})`);
+    // A small bob while walking; still while waiting (idle) or arrived.
+    const walking = state.phase === 'walking' || state.phase === 'alighting';
+    S.marks.meIcon.setAttribute('transform', walking && !reducedMotion() ? `translate(0 ${(Math.sin(performance.now() / 120) * .8).toFixed(2)})` : '');
+  } else if (S.marks.me) S.marks.me.style.display = 'none';
+  // Stops: white dots, the ones on the chosen route larger.
+  const stopsLayer = $('layer-stops');
+  if (!stopsLayer.childElementCount) for (const s of S.stops.values()) {
+    const g = svg('g', stopsLayer, {class: 'marker stop', role: 'button', tabindex: 0, 'aria-label': s.name + ' 정류장', 'data-id': s.id});
+    svg('circle', g, {r: 14, fill: 'transparent'});
+    svg('circle', g, {class: 'ring', r: 6.5, fill: '#fff', stroke: '#0f2536', 'stroke-width': 2.5});
+    const open = e => { e.stopPropagation(); if (S.find.picking) return choosePoint({ref: 'stop:' + s.id, name: s.name + ' 정류장', kind: '정류장', x: +s.x, y: +s.y}); select({type: 'stop', id: s.id}); };
+    g.addEventListener('click', open);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+  }
+  const onRoute = new Set((currentOption()?.legs ?? []).flatMap(l => l.stop_times?.map(x => x.stop) ?? []));
+  for (const g of stopsLayer.children) {
+    const s = S.stops.get(g.dataset.id), [x, y] = S.camera.toScreen(local(+s.x, +s.y));
+    g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${onRoute.has(s.id) || S.selected?.id === s.id ? 1.35 : 1})`);
+  }
+}
+
+// Labels: facility names by zoom level (docks and quays first, workshops when closer, every facility up close),
+// stops always, priority to the selection, the route and the traveller's surroundings; no overlaps.
+function renderLabels() {
+  const host = $('labels'), w = host.clientWidth, h = host.clientHeight;
+  const mpp = S.proj.metresPerPx / S.camera.z;   // metres per screen px
+  const option = currentOption(), focusPath = option ? option.legs.flatMap(l => l.path ?? []) : [];
+  const state = S.session ? sessionState() : null;
+  const items = [];
+  const box = (sx, sy, tw, th, dx, dy) => ({x0: sx + dx, y0: sy + dy, x1: sx + dx + tw, y1: sy + dy + th});
+  for (const s of S.stops.values()) {
+    const [sx, sy] = S.camera.toScreen(local(+s.x, +s.y)), tw = s.name.length * 12 + 14;
+    items.push({id: 'stop:' + s.id, text: s.name, cls: 'stop' + (S.selected?.id === s.id ? ' sel' : ''), priority: S.selected?.id === s.id ? 0 : 2, sx, sy,
+      candidates: [box(sx, sy, tw, 20, 10, -24), box(sx, sy, tw, 20, -tw - 10, -24), box(sx, sy, tw, 20, 10, 6), box(sx, sy, tw, 20, -tw - 10, 6)]});
+  }
+  for (const f of S.facilities) {
+    const [sx, sy] = S.camera.toScreen(local(f.x, f.y));
+    if (sx < -100 || sy < -60 || sx > w + 100 || sy > h + 60) continue;
+    const widthPx = Math.max(f.size_x_m, f.size_y_m) / mpp, kind = KIND_PRIORITY[f.kind] ?? 3;
+    const near = (focusPath.length && locate(focusPath, [f.x, f.y]).offset < 90) || (state && dist([state.x, state.y], [f.x, f.y]) < 160);
+    const chosen = S.selected?.type === 'facility' && S.selected.id === f.location;
+    if (!chosen && !near && widthPx < (kind === 1 ? 50 : kind === 2 ? 90 : 140)) continue;
+    const sub = widthPx > 170 ? f.kind : '';
+    const tw = f.label.length * 11 + 14, th = sub ? 32 : 20;
+    items.push({id: 'f:' + f.location, text: f.label, sub, cls: chosen ? 'sel' : near ? 'near' : '', priority: chosen ? 0 : near ? 1 : 2 + kind, sx, sy,
+      candidates: [box(sx, sy, tw, th, -tw / 2, -th / 2), box(sx, sy, tw, th, -tw / 2, -th - 6), box(sx, sy, tw, th, -tw / 2, 8)]});
+  }
+  items.sort((a, b) => a.priority - b.priority);
+  const obstacles = [];
+  for (const pose of S.busPose.values()) { const [x, y] = S.camera.toScreen(local(pose.x, pose.y)); obstacles.push({x0: x - 14, y0: y - 14, x1: x + 14, y1: y + 14}); }
+  for (const which of ['from', 'to']) { const p = S.find[which]; if (p?.x !== undefined) { const [x, y] = S.camera.toScreen(local(p.x, p.y)); obstacles.push({x0: x - 12, y0: y - 34, x1: x + 12, y1: y + 4}); } }
+  // Overlays that are showing (HUD, card, camera buttons, sim bar) hide what is under them: keep labels clear of them.
+  const base = $('mapbox').getBoundingClientRect();
+  for (const node of document.querySelectorAll('#mapbox .overlay')) {
+    if (node.dataset.shown === 'false' || getComputedStyle(node).display === 'none') continue;
+    const r = node.getBoundingClientRect();
+    obstacles.push({x0: r.left - base.left - 4, y0: r.top - base.top - 4, x1: r.right - base.left + 4, y1: r.bottom - base.top + 4});
+  }
+  const placed = placeLabels(items, obstacles, {x0: 2, y0: 2, x1: w - 2, y1: h - 2});
+  const keep = new Set(placed.map(p => p.id));
+  S.labelNodes ??= new Map();
+  for (const p of placed) {
+    let node = S.labelNodes.get(p.id);
+    if (!node) { node = el('span', '', 'label'); host.append(node); S.labelNodes.set(p.id, node); }
+    node.className = 'label ' + p.cls;
+    node.replaceChildren(p.text);
+    if (p.sub) node.append(el('small', p.sub));
+    node.style.transform = `translate(${p.box.x0.toFixed(0)}px, ${p.box.y0.toFixed(0)}px)`;
+  }
+  for (const [id, node] of S.labelNodes) if (!keep.has(id)) { node.remove(); S.labelNodes.delete(id); }
+}
+
+// ------------------------------------------------------------------ simulation bar
+function renderSimbar() {
+  const c = S.clock;
+  $('sim-time').textContent = hhmm(c.minutes, true);
+  if (document.activeElement !== $('sim-seek')) $('sim-seek').value = c.minutes;
+}
+function syncSimControls() {
+  const c = S.clock;
+  $('sim-play').textContent = c.playing ? '❚❚' : '▶';
+  $('sim-play').setAttribute('aria-label', c.playing ? '일시정지' : '재생');
+  $('sim-live').setAttribute('aria-pressed', String(c.live));
+  $('sim-rate').value = String(c.rate);
+}
+function bindSimbar() {
+  $('sim-play').onclick = () => S.clock.toggle();
+  $('sim-live').onclick = () => S.clock.goLive();
+  $('sim-rate').onchange = e => S.clock.setRate(Number(e.target.value));
+  $('sim-seek').oninput = e => { S.clock.seek(Number(e.target.value)); S.labelsDirty = true; };
+  $('sim-reset').onclick = () => S.clock.seek(S.session ? S.session.option.t0 : Math.min(...S.fleet.trips.map(t => t.stops[0].dep)) - 10);
+  S.clock.subscribe(() => { syncSimControls(); S.lastPanel = 0; });
+  syncSimControls();
+}
+
+// ------------------------------------------------------------------ HUD (navigation state)
+function renderHud(t) {
+  const st = sessionState(), hud = $('hud');
+  if (!st) return;
+  const phase = st.phase, o = S.session.option;
+  if (phase !== S.lastPhase) {
+    // Phase change: rebuild the card with a short slide-in; camera keeps following.
+    S.lastPhase = phase;
+    hud.className = 'overlay hud ' + phase;
+    hud.replaceChildren();
+    S.hudRefs = {};
+    const head = el('div', '', 'phase'); head.append(el('span', '', 'dot'), PHASE_LABEL[phase]);
+    S.hudRefs.title = el('h2'); S.hudRefs.sub = el('div', '', 'sub');
+    S.hudRefs.facts = el('dl');
+    S.hudRefs.bar = el('div', '', 'bar'); S.hudRefs.fill = el('span'); S.hudRefs.bar.append(S.hudRefs.fill);
+    for (const b of S.session.boundaries().slice(1)) { const i = el('i'); i.style.left = (b.at / Math.max(1, S.session.total) * 100) + '%'; S.hudRefs.bar.append(i); }
+    const acts = el('div', '', 'actions');
+    if (phase === 'arrived') {
+      hud.append(head, el('div', '✓', 'check'), S.hudRefs.title, S.hudRefs.sub, S.hudRefs.facts, acts);
+      const end = el('button', '안내 종료', 'go'); end.type = 'button'; end.onclick = endGuide;
+      const again = el('button', '다시 보기'); again.type = 'button'; again.onclick = () => { S.clock.seek(o.t0); S.clock.play(); };
+      acts.append(again, end);
+    } else {
+      hud.append(head, S.hudRefs.title, S.hudRefs.sub, S.hudRefs.facts, S.hudRefs.bar, acts);
+      const stop = el('button', '안내 종료'); stop.type = 'button'; stop.onclick = endGuide;
+      const cam = el('button', '전체 경로'); cam.type = 'button'; cam.onclick = () => setCamera(S.camera.mode === 'follow' ? 'route' : 'follow');
+      S.hudRefs.cam = cam;
+      acts.append(cam, stop);
+    }
+    swap(hud);
+    S.labelsDirty = true;
+    updatePadding();
+  }
+  const R = S.hudRefs;
+  const facts = [];
+  if (phase === 'ready') {
+    R.title.textContent = `${hhmm(o.t0)} 출발 예정`;
+    R.sub.textContent = `${S.find.result.from.name} → ${S.find.result.to.name}`;
+    facts.push(['출발까지', mins(o.t0 - t)], ['전체', km(o.distance_m)], ['도착', hhmm(o.t1)]);
+  } else if (phase === 'walking' || phase === 'alighting' || phase === 'driving') {
+    const leg = st.item.leg, here = describe(st.x, st.y);
+    R.title.textContent = phase === 'alighting' ? `${leg.from.name} 하차` : `${leg.to.name}까지 ${km(st.leg_remaining_m)}`;
+    R.sub.textContent = `현재 ${here.at} · ${compass(st.heading)}쪽으로 ${phase === 'driving' ? '주행' : '걷는 중'}`;
+    facts.push(['남은 거리', km(st.remaining_m)], ['남은 시간', mins(st.remaining_min)], ['도착 예정', hhmm(st.eta)]);
+  } else if (phase === 'waiting') {
+    const ride = st.ride, bus = st.bus;
+    R.title.textContent = `${ride.board.name}에서 ${ride.route} ${ride.route_name} 대기`;
+    R.sub.textContent = bus && bus.x !== null ? `${ride.vehicle?.name ?? '셔틀'} · ${bus.state} · ${describe(bus.x, bus.y).at}` : `${ride.headsign} 방면`;
+    facts.push(['도착 예정', hhmm(ride.stop_times[0].arr)], ['대기', mins(st.departs_in)], ['하차', ride.alight.name]);
+  } else if (phase === 'riding') {
+    const leg = st.item.leg, here = describe(st.x, st.y);
+    R.title.textContent = `${leg.route} ${leg.route_name} · ${leg.alight.name} 하차`;
+    R.sub.textContent = `${leg.vehicle?.name ?? '셔틀'} 탑승 중 · ${here.at}${st.bus?.speed ? ` · ${st.bus.speed.toFixed(0)} km/h` : ''}`;
+    facts.push(['다음 정류장', st.next_stop ? st.next_stop.name : '-'], ['남은 탑승', mins(leg.t1 - t)], ['도착 예정', hhmm(st.eta)]);
+  } else if (phase === 'arrived') {
+    R.title.textContent = `${S.find.result.to.name} 도착`;
+    R.sub.textContent = `${hhmm(o.t0)} 출발 · ${hhmm(o.t1)} 도착`;
+    facts.push(['이동 거리', km(o.distance_m)], ['소요 시간', mins(o.total_min)], ['환승', o.transfers + '회']);
+  }
+  R.facts.replaceChildren(...facts.map(([k, v]) => { const d = el('div'); d.append(el('dt', k), el('dd', v)); return d; }));
+  if (R.fill) R.fill.style.width = (st.travelled_m / Math.max(1, S.session.total) * 100).toFixed(1) + '%';
+  if (R.cam) R.cam.textContent = S.camera.mode === 'follow' ? '전체 경로' : '추적';
+  // Highlight the current step in the side panel.
+  const index = st.index ?? -1;
+  document.querySelectorAll('#views .steps li').forEach((li, i) => li.classList.toggle('now', i === index));
+  if (phase === 'arrived' && !S.arrivedOnce) {
+    S.arrivedOnce = true;
+    setCamera('route');
+  }
+}
+
+// ------------------------------------------------------------------ guidance
+function startGuide() {
+  const option = currentOption();
+  if (!option) return;
+  S.session = new NavigationSession(option);
+  S.session.setStopPositions(S.stops);
+  S.guiding = true;
+  S.arrivedOnce = false;
+  S.lastPhase = null;
+  $('workspace').dataset.ui = 'guide';
+  select(null);
+  S.clock.seek(option.t0);
+  if (S.clock.rate === 1) S.clock.setRate(10);
+  S.clock.play();
+  show($('hud'), true);
+  $('routes-dim')?.remove();
+  $('layer-routes').classList.add('dim');
+  requestAnimationFrame(() => { updatePadding(); setCamera('follow'); });
+  renderTab();
+}
+function endGuide() {
+  S.session = null;
+  S.guiding = false;
+  S.lastPhase = null;
+  show($('hud'), false);
+  $('workspace').dataset.ui = currentOption() ? 'plan' : 'browse';
+  $('layer-routes').classList.remove('dim');
+  if (S.marks?.me) S.marks.me.style.display = 'none';
+  setTimeout(() => { updatePadding(); setCamera(currentOption() ? 'route' : 'overview'); }, 0);
+  renderTab();
+}
+
+// ------------------------------------------------------------------ route finder
+const MODE_ICON = {
+  walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M11 8l-3 4 3 1 1 4-2 5M11 8l3 2 3 1M12 17l3 5"/></svg>',
+  bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3"/><circle cx="8" cy="14.5" r=".8"/><circle cx="16" cy="14.5" r=".8"/></svg>',
+  car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3 16h18M5 11h14"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="16.5" cy="18" r="1.5"/></svg>'
+};
+
+function setEnd(which, place) {
+  // A chosen suggestion leaves focus in its field, and the panel does not rebuild under a focused field: release it so
+  // the found route shows at once.
+  if (document.activeElement?.tagName === 'INPUT' && $('views').contains(document.activeElement)) document.activeElement.blur();
+  S.find[which] = place;
+  S.find.result = null;
+  S.revealing = 0;
+  if (place?.x !== undefined) flyToPoint(place.x, place.y);
+  if (S.find.from && S.find.to) runRoute(); else renderTab();
+}
+function choosePoint(place) {
+  const which = S.find.picking || (!S.find.from ? 'from' : 'to');
+  S.find.picking = null;
+  $('map').classList.remove('picking');
+  setEnd(which, place);
+}
+async function runRoute() {
+  const f = S.find;
+  if (!f.from || !f.to) return renderTab();
+  f.status = '경로를 찾는 중입니다.'; f.error = false;
+  renderTab();
+  try {
+    const at = hhmm(S.clock.minutes);
+    const q = new URLSearchParams({from: f.from.ref, to: f.to.ref, mode: 'all', at});
+    const r = await fetch('/api/route?' + q, {headers: S.headers, signal: AbortSignal.timeout(8000)});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || (r.status === 401 ? '로그인이 만료되었습니다.' : '경로를 찾지 못했습니다.'));
+    f.result = body;
+    const chosen = f.filter === 'all' ? -1 : body.options.findIndex(o => o.mode === f.filter);   // the mode picked first
+    f.option = chosen >= 0 ? chosen : Math.max(0, body.options.findIndex(o => o.fastest));
+    if (chosen < 0) f.filter = 'all';   // that mode has no route now: show every option
+    f.status = body.options.length ? `${body.at} 출발 기준` + (body.notes.length ? ' · ' + body.notes.join(' ') : '') : (body.notes.join(' ') || '경로가 없습니다.');
+    S.revealing = 0;
+    $('workspace').dataset.ui = 'plan';
+    select(null);   // the route takes the stage: an open card would cover it
+    if (body.options.length) setCamera('route');
+  } catch (e) {
+    f.result = null; f.error = true;
+    f.status = e.name === 'TimeoutError' ? 'ERP 응답이 늦습니다. 다시 시도해 주세요.' : e.message;
+  }
+  renderTab();
+}
+function suggestions(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  return S.places.filter(p => (p.name + ' ' + p.id + ' ' + (p.category ?? '')).toLowerCase().includes(q))
+    .sort((a, b) => (a.kind === '정류장' ? 0 : 1) - (b.kind === '정류장' ? 0 : 1) || a.name.localeCompare(b.name, 'ko')).slice(0, 8);
+}
+const placeLabel = p => p.kind === '정류장' ? p.name + ' 정류장' : p.name;
+
+function renderFind(view) {
+  const f = S.find;
+  if (S.guiding) {
+    const o = currentOption();
+    view.append(el('h3', '경로 안내 중'), el('p', `${S.find.result.from.name} → ${S.find.result.to.name} · ${o.label} ${Math.round(o.total_min)}분`, 'muted'), steps(o));
+    const end = el('button', '안내 종료', 'primary'); end.type = 'button'; end.onclick = endGuide;
+    const cta = el('div', '', 'guide-cta'); cta.append(end); view.append(cta);
+    return;
+  }
+  const form = el('form', '', 'find');
+  form.autocomplete = 'off';
+  const list = el('ul', '', 'suggest'); list.hidden = true; list.setAttribute('role', 'listbox');
+  for (const [which, cls, label] of [['from', 'start', '출발'], ['to', 'end', '도착']]) {
+    const field = el('div', '', 'field');
+    const pinEl = el('span', '', 'pin ' + cls); pinEl.append(el('span', label[0]));
+    const input = el('input'); input.type = 'search'; input.placeholder = label + '지 · 시설·정류장 검색'; input.setAttribute('aria-label', label + '지');
+    input.value = f[which] ? placeLabel(f[which]) : '';
+    const pick = el('button', '지도', 'mini'); pick.type = 'button'; pick.setAttribute('aria-pressed', String(f.picking === which));
+    pick.title = '지도를 눌러 ' + label + '지 선택';
+    pick.onclick = () => { f.picking = f.picking === which ? null : which; $('map').classList.toggle('picking', !!f.picking); renderTab(); };
+    const clear = el('button', '×', 'clear'); clear.type = 'button'; clear.setAttribute('aria-label', label + '지 지우기');
+    clear.onclick = () => { f[which] = null; f.result = null; renderTab(); };
+    field.append(pinEl, input, pick, clear);
+    if (f[which]?.x !== undefined) field.append(el('div', describe(f[which].x, f[which].y).text, 'about'));
+    const update = () => {
+      const items = suggestions(input.value);
+      list.replaceChildren(...items.map((p, i) => {
+        const li = el('li'); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(i === 0));
+        li.append(el('span', placeLabel(p)), el('small', p.routable ? (p.category ?? p.kind) : '도로 연결 없음'));
+        li.onmousedown = e => { e.preventDefault(); list.hidden = true; setEnd(which, p); };
+        return li;
+      }));
+      list.hidden = !items.length;
+      list.style.top = (field.offsetTop + field.offsetHeight + 4) + 'px';
+      f.active = which;
+    };
+    input.addEventListener('input', update);
+    input.addEventListener('focus', update);
+    input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+    input.addEventListener('keydown', e => {
+      const items = [...list.children];
+      let i = items.findIndex(li => li.getAttribute('aria-selected') === 'true');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); i = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((li, k) => li.setAttribute('aria-selected', String(k === i))); }
+      if (e.key === 'Enter') { e.preventDefault(); const p = suggestions(input.value)[Math.max(0, i)]; if (p) { list.hidden = true; setEnd(which, p); } }
+      if (e.key === 'Escape') list.hidden = true;
+    });
+    form.append(field);
+  }
+  form.append(list);
+  const tools = el('div', '', 'find-tools');
+  const swapBtn = el('button', '⇅ 바꾸기', 'mini'); swapBtn.type = 'button';
+  swapBtn.onclick = () => { [f.from, f.to] = [f.to, f.from]; f.result = null; if (f.from && f.to) runRoute(); else renderTab(); };
+  const reset = el('button', '초기화', 'mini'); reset.type = 'button';
+  reset.onclick = () => { f.from = f.to = f.result = null; f.status = ''; $('workspace').dataset.ui = 'browse'; setCamera('overview'); renderTab(); };
+  // The route is found as soon as both ends are set; this button stays only to try again after a failed search.
+  const go = el('button', '다시 찾기', 'primary'); go.type = 'submit'; go.disabled = !(f.from && f.to); go.hidden = !(f.from && f.to) || !!f.result || !f.error;
+  tools.append(swapBtn, reset, go);
+  form.append(tools);
+  form.onsubmit = e => { e.preventDefault(); runRoute(); };
+  view.append(form);
+  const status = el('p', f.status || (f.picking ? `지도를 눌러 ${f.picking === 'from' ? '출발' : '도착'}지를 고르세요. 정류장 점을 누르면 그 정류장입니다.` : '시설·정류장을 검색하거나 지도에서 고르세요. 시설을 누르면 출발지·도착지로 지정할 수 있습니다.'), 'find-status' + (f.error ? ' error' : ''));
+  view.append(status);
+  const options = f.result?.options ?? [];
+  // Travel mode as icons, before and after a search: choosing one shows its route at once (or searches when both ends
+  // are set and nothing has been found yet).
+  const modes = el('div', '', 'modes');
+  for (const [key, label, icons] of [['all', '전체', null], ['walk', '도보', [MODE_ICON.walk]], ['shuttle', '버스 + 도보', [MODE_ICON.walk, '+', MODE_ICON.bus]], ['vehicle', '차량', [MODE_ICON.car]]]) {
+    const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(f.filter === key));
+    b.title = label; b.setAttribute('aria-label', label);
+    if (!icons) b.textContent = label;
+    else for (const part of icons) part === '+' ? b.append(el('span', '+', 'plus')) : b.insertAdjacentHTML('beforeend', part);   // static markup only
+    b.disabled = options.length > 0 && key !== 'all' && !options.some(o => o.mode === key);
+    b.onclick = () => {
+      f.filter = key;
+      if (!options.length) { if (f.from && f.to) runRoute(); else renderTab(); return; }
+      const i = options.findIndex(o => key === 'all' || o.mode === key);
+      if (i >= 0) { f.option = i; S.revealing = 0; }
+      renderTab(); setCamera('route');
+    };
+    modes.append(b);
+  }
+  view.append(modes);
+  if (!options.length) return;
+  const list2 = el('div', '', 'list');
+  options.forEach((o, i) => {
+    if (f.filter !== 'all' && o.mode !== f.filter) return;
+    const card = el('button', '', 'card option'); card.type = 'button';
+    card.setAttribute('aria-pressed', String(i === f.option));
+    const body = el('span'), title = el('strong', o.label + ' ');
+    if (o.fastest) title.append(el('span', '가장 빠름', 'tag ok'));
+    if (o.legs.some(l => l.basis === '가정')) title.append(' ', el('span', '가정 운행계획', 'tag'));
+    const bar = el('span', '', 'breakdown');
+    for (const leg of o.legs) {
+      const s = el('span', '', leg.kind); s.style.flexGrow = Math.max(.01, leg.t1 - leg.t0);
+      if (leg.kind === 'ride') s.style.background = leg.color;
+      bar.append(s);
+    }
+    const ride = o.legs.find(l => l.kind === 'ride');
+    const facts = el('span', '', 'facts');
+    const fact = (k, v) => { const x = el('span', k + ' '); x.append(el('b', v)); facts.append(x); };
+    fact('거리', km(o.distance_m)); fact('도보', mins(o.walk_min));
+    if (o.mode === 'shuttle') { fact('대기', mins(o.wait_min)); fact('탑승', mins(o.ride_min)); fact('환승', o.transfers + '회'); }
+    if (ride) { fact('승차', `${ride.board.name}`); fact('하차', ride.alight.name); fact('셔틀 도착', hhmm(ride.stop_times[0].arr)); }
+    body.append(title, bar, facts);
+    const total = el('span', '', 'total'); total.append(String(Math.round(o.total_min)), el('small', '분'), el('em', hhmm(o.t1) + ' 도착'));
+    card.append(body, total);
+    card.onclick = () => { f.option = i; S.revealing = 0; renderTab(); setCamera('route'); };
+    list2.append(card);
+  });
+  view.append(list2);
+  const o = currentOption();
+  if (o) {
+    const cta = el('div', '', 'guide-cta');
+    const start = el('button', '▶ 안내 시작 (시뮬레이션)', 'primary'); start.type = 'button'; start.onclick = startGuide;
+    cta.append(start);
+    view.append(steps(o), cta);
+  }
+}
+function steps(o) {
+  const list = el('ol', '', 'steps');
+  for (const leg of o.legs) {
+    const li = el('li', '', leg.kind), text = el('span');
+    if (leg.kind === 'ride') {
+      li.style.setProperty('--c', leg.color);
+      text.append(el('strong', `${leg.route} ${leg.route_name} · ${leg.headsign} 방면`),
+        el('span', `${leg.board.name} → ${leg.alight.name} · ${leg.stop_count}정거장 · ${mins(leg.minutes)}${leg.vehicle ? ' · ' + leg.vehicle.name : ''}`, 'muted'));
+    } else if (leg.kind === 'wait') {
+      text.append(el('strong', `${leg.at.name}에서 대기 ${mins(leg.minutes)}`), el('span', `${hhmm(leg.t1)} 출발${leg.vehicle ? ' · ' + leg.vehicle.name : ''}`, 'muted'));
+    } else {
+      text.append(el('strong', `${leg.kind === 'drive' ? '차량' : '도보'} ${km(leg.distance_m)} · ${mins(leg.minutes)}`), el('span', `${leg.from.name} → ${leg.to.name}`, 'muted'));
+    }
+    li.append(el('span', leg.kind === 'ride' ? leg.route : leg.kind === 'wait' ? '대기' : leg.kind === 'drive' ? '차량' : '도보', 'ico'), text,
+      el('time', hhmm(leg.t0) + (Math.round(leg.t1) !== Math.round(leg.t0) ? '–' + hhmm(leg.t1) : '')));
+    list.append(li);
+  }
+  return list;
+}
+
+// ------------------------------------------------------------------ other tabs
+function renderRoutes(view) {
+  const list = el('div', '', 'list');
+  for (const r of S.routes) {
+    const info = S.schedule.routes.find(x => x.route === r.id);
+    const card = el('button', '', 'card'); card.type = 'button'; card.style.setProperty('--c', r.color);
+    card.setAttribute('aria-pressed', String(S.routeFocus === r));
+    const text = el('span');
+    text.append(el('strong', r.name), el('span', `${stopName(r.stops[0])} ↔ ${stopName(r.stops.at(-1))} · ${r.stops.length}개 정류장`, 'muted'),
+      el('span', `운행 ${info?.vehicles.length ?? 0}대 · 실제 간격 ${info?.effective_headway_min ?? '-'}분 (공시 ${r.headway_min}분)`, 'muted'));
+    card.append(badge(r, false), text, el('span', r.first_departure + '–' + r.last_departure, 'muted num'));
+    card.onclick = () => { S.routeFocus = S.routeFocus === r ? null : r; S.routeBack = false; drawRoutes(); renderTab();
+      if (S.routeFocus) { S.camera.setMode('free'); S.camera.flyTo(S.camera.fitView(boundsOf(r.legs.flatMap(l => l.path.map(p => local(p[0], p[1])))), 60, 2.2)); } };
+    list.append(card);
+  }
+  view.append(list);
+  const r = S.routeFocus;
+  if (!r) { view.append(el('p', '노선을 누르면 정류장 순서와 다음 출발편을 봅니다. 배차는 ERP 차량 운행 계획을 따릅니다.', 'muted section')); return; }
+  const sec = el('div', '', 'section'); sec.style.setProperty('--c', r.color);
+  const seg = el('div', '', 'seg');
+  for (const back of [false, true]) {
+    const b = el('button', stopName(back ? r.stops[0] : r.stops.at(-1)) + ' 방면'); b.type = 'button';
+    b.setAttribute('aria-pressed', String(S.routeBack === back)); b.onclick = () => { S.routeBack = back; renderTab(); };
+    seg.append(b);
+  }
+  const ids = S.routeBack ? [...r.stops].reverse() : r.stops;
+  const trip = S.fleet.trips.find(t => t.route === r.id && t.back === S.routeBack && t.stops[0].dep >= S.clock.minutes);
+  const ol = el('ol', '', 'timeline'); ol.style.setProperty('--c', r.color);
+  ids.forEach((id, i) => {
+    const li = el('li'), b = el('button'); b.type = 'button';
+    const name = el('span', stopName(id), 'name');
+    const at = trip?.stops[i];
+    b.append(el('span', '', 'node'), name, el('span', at ? hhmm(at.arr) + (at.dep - at.arr > .01 ? ' 정차' : '') : '-', 'when'));
+    b.onclick = () => select({type: 'stop', id});
+    li.append(b); ol.append(li);
+  });
+  sec.append(el('h3', r.id + ' · ' + r.name), seg, el('p', trip ? `다음 편 ${hhmm(trip.stops[0].dep)} 출발${trip.vehicle ? ' · ' + (S.vehicles.find(v => v.id === trip.vehicle)?.name ?? trip.vehicle) : ''}` : '오늘 운행이 끝났습니다.', 'muted'), ol);
+  view.append(sec);
+}
+function renderStops(view) {
+  const list = el('div', '', 'list');
+  for (const s of S.stops.values()) {
+    const card = el('button', '', 'card'); card.type = 'button';
+    card.setAttribute('aria-pressed', String(S.selected?.type === 'stop' && S.selected.id === s.id));
+    const text = el('span'), routes = el('span');
+    routes.append(...S.routes.filter(r => r.stops.includes(s.id)).map(r => badge(r)));
+    const next = S.fleet.arrivals(s.id, S.clock.minutes, 1)[0];
+    text.append(el('strong', s.name), el('span', next ? `다음 ${next.route} ${hhmm(next.arr)} 도착 · ${mins(next.arr - S.clock.minutes)} 뒤` : '오늘 운행 종료', 'muted'));
+    card.append(el('span', '●', 'icon'), text, routes);
+    card.onclick = () => select({type: 'stop', id: s.id});
+    list.append(card);
+  }
+  view.append(list);
+}
+function renderFleet(view) {
+  const list = el('div', '', 'list');
+  for (const v of S.vehicles) {
+    const st = S.fleet.state(v.id, S.clock.minutes), r = S.routeById.get(v.route);
+    const card = el('button', '', 'card'); card.type = 'button';
+    if (r) card.style.setProperty('--c', r.color);
+    card.setAttribute('aria-pressed', String(S.selected?.type === 'bus' && S.selected.id === v.id));
+    const icon = el('span', '', 'icon');
+    icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg>';
+    const text = el('span');
+    text.append(el('strong', `${v.name} · ${v.plate_no}`), el('span', `${v.vehicle_type} · ${v.seats}석 · ${r ? r.id + ' ' + r.name : '배정 노선 없음'}`, 'muted'),
+      el('span', st.next_stop ? `다음 ${stopName(st.next_stop)}${st.next_arrival ? ' ' + hhmm(st.next_arrival) : ''}` : '', 'muted'));
+    card.append(icon, text, statusBadge(st.state));
+    card.onclick = () => st.x === null ? openBus(v.id) : select({type: 'bus', id: v.id});
+    list.append(card);
+  }
+  view.append(list);
+}
+
+const TABS = ['find', 'routes', 'stops', 'fleet'];
+function setTab(tab) {
+  S.tab = tab;
+  for (const name of TABS) { const b = $('tab-' + name); b.setAttribute('aria-selected', String(name === tab)); b.tabIndex = name === tab ? 0 : -1; }
+  renderTab();
+}
+function renderTab() {
+  const host = $('views');
+  const focusInside = host.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  if (focusInside && S.tab === 'find') return;   // never rebuild a field being typed in
+  const view = el('div', '', 'view');
+  ({find: renderFind, routes: renderRoutes, stops: renderStops, fleet: renderFleet})[S.tab](view);
+  host.replaceChildren(view);
+  syncCameraButtons();
+}
+// Live text (next departures, vehicle states) every second, without stealing focus or replaying transitions.
+function refreshLive() {
+  const moving = S.vehicles.filter(v => MOVING.has(S.fleet.state(v.id, S.clock.minutes).state)).length;
+  $('stat-moving').textContent = moving + '대';
+  if (S.selected && S.selected.type !== 'facility' && S.selected.type !== 'point') {
+    const box = $('context'); const was = box.className; renderContext(); box.className = was;
+  }
+  if (S.tab !== 'find' && !$('views').contains(document.activeElement)) {
+    const scroll = $('views').scrollTop;
+    const view = el('div', '', 'view'); view.style.animation = 'none';
+    ({routes: renderRoutes, stops: renderStops, fleet: renderFleet})[S.tab](view);
+    $('views').replaceChildren(view); $('views').scrollTop = scroll;
+  }
+}
+
+// ------------------------------------------------------------------ vehicle detail page (3D)
+// One 3D viewer for the page (a WebGL context each time would leak): its element moves into the detail panel.
+let viewer = null, viewerLoading = null, viewerBox = null;
+function openBus(id, push = true) {
+  const v = S.vehicles.find(x => x.id === id);
+  if (!v) return;
+  if (push) history.pushState({bus: id}, '', '?bus=' + encodeURIComponent(id));
+  const r = S.routeById.get(v.route), st = S.fleet.state(v.id, S.clock.minutes), plan = S.network.plans?.find(p => p.vehicle === v.id);
+  const page = $('detail');
+  page.replaceChildren();
+  const back = el('button', '‹ 지도로', 'back'); back.type = 'button'; back.onclick = () => history.back();
+  const head = el('div', '', 'detail-head'); head.append(el('h1', v.name), statusBadge(v.service_status), statusBadge(st.state));
+  if (r) head.append(badge(r, false));
+  const grid = el('div', '', 'detail-grid');
+  const left = el('section', '', 'panel'), right = el('section', '', 'panel');
+  if (!viewerBox) {
+    viewerBox = el('div', '', 'viewer'); viewerBox.id = 'bus-viewer'; viewerBox.tabIndex = 0; viewerBox.setAttribute('role', 'img');
+    const foot = el('div', '', 'viewer-foot'), reset = el('button', '정면'); reset.type = 'button'; reset.id = 'viewer-reset';
+    foot.append(el('strong', '', ''), reset);
+    viewerBox.append(el('span', '360°', 'viewer-badge'), foot, el('p', '3D 모델을 준비하고 있습니다.', 'viewer-status'));
+  }
+  viewerBox.setAttribute('aria-label', v.vehicle_type + ' 3D 모델. 좌우로 끌어 돌려 봅니다.');
+  viewerBox.querySelector('strong').textContent = v.vehicle_type;
+  const status = viewerBox.querySelector('.viewer-status'), reset = viewerBox.querySelector('#viewer-reset');
+  const kv = el('dl', '', 'kv');
+  for (const [k, val] of [['차량 번호', v.plate_no], ['좌석', v.seats + '석'], ['배정 노선', r ? r.id + ' ' + r.name : '없음'],
+    ['운행 계획', plan ? `${plan.first_departure}–${plan.last_departure}${plan.data_basis === '가정' ? ' (가정)' : ''}` : '없음'],
+    ['지금', st.state + (st.next_stop ? ' · 다음 ' + stopName(st.next_stop) : '')]]) { const d = el('div'); d.append(el('dt', k), el('dd', val)); kv.append(d); }
+  left.append(viewerBox, kv);
+  right.append(el('h2', '오늘 운행'));
+  const trips = S.fleet.byVehicle.get(v.id) ?? [];
+  const now = trips.find(t => t.stops.at(-1).arr >= S.clock.minutes);
+  right.append(el('p', trips.length ? `${trips.length}회 운행 · 다음 ${now ? hhmm(now.stops[0].dep) + ' ' + stopName(now.stops[0].stop) + ' 출발' : '없음'}` : '운행 일정이 없습니다(정비 또는 미배정).', 'muted'));
+  if (st.x !== null) {
+    const track = el('button', '지도에서 추적', 'primary'); track.type = 'button'; track.style.marginTop = '10px';
+    track.onclick = () => { history.back(); setTimeout(() => select({type: 'bus', id: v.id}), 50); };
+    right.append(track);
+  }
+  grid.append(left, right);
+  page.append(back, head, grid);
+  $('home').hidden = true; page.hidden = false;
+  viewerLoading ||= import('/map/vehicle3d.js').then(m => { viewer = m.createVehicleViewer(viewerBox); status.hidden = true; reset.onclick = () => viewer.reset(); });
+  viewerLoading.then(() => viewer.show({model: MODEL[v.vehicle_type] || 'shuttleElectric', livery: r?.color || '#6d8392'}))
+    .catch(() => { status.textContent = '3D 모델을 불러오지 못했습니다.'; });
+}
+function showHome() { $('detail').hidden = true; $('home').hidden = false; requestAnimationFrame(() => S.camera?.apply()); }
+
+// ------------------------------------------------------------------ account and loading
+async function loadAccount() {
+  const r = await fetch('/api/me', {headers: S.headers}).catch(() => null);
+  const user = r?.ok ? await r.json() : null;
+  if (!user?.id) return;
+  const menu = $('shuttle-account'), button = $('logout'), status = $('account-status');
+  $('viewer').textContent = user.name || user.id;
+  $('account-info').textContent = [user.id, user.group_id].filter(Boolean).join(' · ');
+  $('sign-in').hidden = true; menu.hidden = false;
+  document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  button.onclick = async () => {
+    button.disabled = true; status.hidden = true;
+    try {
+      const res = await fetch('/api/logout', {method: 'POST', headers: {...S.headers, 'Content-Type': 'application/json'}, body: '{}'});
+      if (!res.ok && res.status !== 401) throw new Error();
+      sessionStorage.removeItem('shipyard-token'); location.assign('/');
+    } catch { status.textContent = '로그아웃에 실패했습니다.'; status.hidden = false; button.disabled = false; }
+  };
+}
+function notice(title, text, link = false) {
+  const box = $('status'); box.hidden = false;
+  box.replaceChildren(el('p', title), el('p', text, 'muted'));
+  box.firstChild.style.fontWeight = '800';
+  if (link) { const a = el('a', '포털에서 로그인'); a.href = '/'; box.append(a); }
+}
+async function get(path) {
+  const r = await fetch(path, {headers: S.headers, signal: AbortSignal.timeout(8000)}).catch(() => null);
+  if (!r) return {error: 'network'};
+  if (!r.ok) return {error: r.status};
+  return {body: await r.json()};
+}
+
+async function load() {
+  try { S.token = sessionStorage.getItem('shipyard-token'); } catch {}
+  if (!S.token) return notice('로그인이 필요합니다.', '셔틀 노선과 야드 도로망은 ERP에 등록된 정보를 보여 줍니다. 포털에서 로그인한 뒤 다시 열어 주세요.', true);
+  S.headers = {Authorization: 'Bearer ' + S.token};
+  loadAccount();
+  const [net, sched, spatial, sites, geo, meta] = await Promise.all([get('/api/shuttle_network'), get('/api/shuttle_schedule'),
+    get('/api/spatial_network'), get('/api/yard_sites'), get('/api/location_geo'), fetch('/map/twin-satellite.json').then(r => r.ok ? r.json() : null).catch(() => null)]);
+  if (net.error === 401) return notice('로그인이 만료되었습니다.', '포털에서 다시 로그인해 주세요.', true);
+  if (net.error) return notice('ERP에 연결하지 못했습니다.', 'ERP 서버가 실행 중인지 확인한 뒤 새로고침해 주세요.');
+  if (sched.error) return notice('ERP에 셔틀 운행 일정이 없습니다.', 'ERP를 최신 코드로 다시 시작해 주세요(GET /api/shuttle_schedule).');
+  S.network = net.body; S.schedule = sched.body; S.spatial = spatial.body ?? null;
+  S.imagery = meta?.size_px ? meta : null;
+  S.proj = new Projection(sites.body?.[0] ?? BASE_SITE, S.imagery?.zoom ?? 16);
+  S.stops = new Map(S.network.stops.map(s => [s.id, s]));
+  S.routes = S.network.routes.filter(r => r.legs.length);
+  S.routeById = new Map(S.routes.map(r => [r.id, r]));
+  S.vehicles = S.network.vehicles;
+  S.fleet = new Fleet(S.network, S.schedule.trips);
+  // Facilities from the ERP (location_geo), aliases of one building drawn once (same footprint: keep a name without "트윈").
+  const seen = new Map();
+  for (const f of (geo.body ?? []).filter(f => f.size_x_m > 0 && f.size_y_m > 0)) {
+    const key = [f.x, f.y, f.size_x_m, f.size_y_m, f.heading_deg, f.kind].map(v => typeof v === 'number' ? v.toFixed(1) : v).join('|');
+    const prior = seen.get(key);
+    if (!prior || (prior.name.includes('트윈') && !f.name.includes('트윈'))) seen.set(key, f);
+  }
+  S.facilities = [...seen.values()].map(f => ({...f, corners: footprint(f)}));
+  // ERP names repeat between production lines (건조 도크, 의장 안벽): such labels carry the facility ID.
+  const counts = new Map();
+  for (const f of S.facilities) counts.set(f.name, (counts.get(f.name) ?? 0) + 1);
+  for (const f of S.facilities) f.label = counts.get(f.name) > 1 ? `${f.name} · ${f.location}` : f.name;
+  S.places = (S.spatial?.places ?? []).filter(p => p.kind === '정류장' || [...seen.values()].some(f => f.location === p.id));
+  S.placeByRef = new Map(S.places.map(p => [p.ref, p]));
+  S.clock = new SimulationClock(S.network.timezone);
+  // Static world (photo, footprints, roads, routes) and the live route plan share one camera transform.
+  S.camera = new MapCamera($('map'), [$('world'), $('world-live')], [$('world-svg'), $('plan-svg')]);
+  S.camera.onChange(() => { S.labelsDirty = true; });
+  $('map').addEventListener('camera-mode', syncCameraButtons);
+  $('stat-routes').textContent = S.routes.length;
+  $('stat-stops').textContent = S.stops.size;
+  $('stat-fix').textContent = S.vehicles.filter(v => v.service_status === '정비').length + '대';
+  if (S.schedule.assumptions.length) { $('assume').textContent = '⚠ 가정 데이터 포함(정차 시간·차량 운행 계획)'; $('assume').title = S.schedule.assumptions.join('\n'); }
+  $('status').hidden = true; $('home').hidden = false;
+  buildMap();
+  bindSimbar();
+  for (const b of document.querySelectorAll('[data-cam]')) b.onclick = () => setCamera(b.dataset.cam);
+  $('zoom-in').onclick = () => { S.camera.setMode('free'); S.camera.zoomAt(1.4); syncCameraButtons(); };
+  $('zoom-out').onclick = () => { S.camera.setMode('free'); S.camera.zoomAt(1 / 1.4); syncCameraButtons(); };
+  $('map').addEventListener('click', e => {
+    if (S.camera.wasDrag()) return;
+    const r = $('map').getBoundingClientRect(), [x, y] = yardOf(S.camera.toWorld([e.clientX - r.left, e.clientY - r.top]));
+    if (S.find.picking) return choosePoint({ref: `xy:${x.toFixed(1)},${y.toFixed(1)}`, name: `지도 지점 · ${describe(x, y).at}`, kind: '지점', x, y});
+    if (!e.target.closest('.facility,.marker')) select(S.guiding ? null : {type: 'point', ref: `xy:${x.toFixed(1)},${y.toFixed(1)}`, name: describe(x, y).at, x, y});
+  });
+  TABS.forEach((name, i) => {
+    const b = $('tab-' + name);
+    b.onclick = () => setTab(name);
+    b.onkeydown = e => { const k = {ArrowLeft: (i + 3) % 4, ArrowRight: (i + 1) % 4}[e.key]; if (k !== undefined) { e.preventDefault(); setTab(TABS[k]); $('tab-' + TABS[k]).focus(); } };
+  });
+  addEventListener('keydown', e => {
+    if (e.target.closest('input,select,textarea')) return;
+    if (e.key === 'Escape') { if (S.find.picking) { S.find.picking = null; $('map').classList.remove('picking'); renderTab(); } else select(null); }
+    if (e.key === ' ' && e.target === document.body) { e.preventDefault(); S.clock.toggle(); }
+  });
+  new ResizeObserver(() => { updatePadding(); S.camera.apply(); }).observe($('mapbox'));
+  addEventListener('popstate', () => { const id = new URLSearchParams(location.search).get('bus'); if (id) openBus(id, false); else showHome(); });
+  updatePadding();
+  S.camera.jump(overviewView());
+  setTab('find');
+  onFrame(frame);
+  const bus = new URLSearchParams(location.search).get('bus');
+  if (bus) openBus(bus, false);
+  // For the browser console and automated scenario tests: the same functions the controls call.
+  window.SIWS_NAV = S;
+  window.SIWS_NAV_API = {setEnd, runRoute, startGuide, endGuide, select, setCamera, setTab};
+}
+load().catch(e => { console.error(e); notice('화면을 준비하지 못했습니다.', '페이지를 새로고침해 주세요.'); });
+</script>
+<script src="/assistant/widget.js" data-context="portal" defer></script>
+</body>
+</html>

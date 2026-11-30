@@ -1,0 +1,64 @@
+# Dedicated Cloudflare Access origin for the authenticated SIWS web application.
+worker_processes 1;
+pid nginx.pid;
+error_log stderr warn;
+events { worker_connections 256; }
+
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path temp/client_body;
+    proxy_temp_path temp/proxy;
+
+    map $http_origin $portal_origin {
+        default "";
+        "https://__SIWS_FULL_HOST__" "http://127.0.0.1:8080";
+    }
+    map "$request_method:$portal_origin" $reject_origin {
+        default 0;
+        "POST:" 1;
+    }
+    map $http_cf_connecting_ip $login_key {
+        default $http_cf_connecting_ip;
+        "" $remote_addr;
+    }
+    limit_req_zone $login_key zone=siws_login:1m rate=3r/s;
+    limit_req_status 429;
+
+    server {
+        listen 127.0.0.1:18091;
+        server_name __SIWS_FULL_HOST__;
+        client_max_body_size 64k;
+
+        if ($host != "__SIWS_FULL_HOST__") { return 403; }
+        if ($request_method !~ ^(GET|HEAD|POST)$) { return 405; }
+        if ($reject_origin = 1) { return 403; }
+
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:8080;
+        proxy_set_header Origin $portal_origin;
+        proxy_set_header Cf-Access-Jwt-Assertion "";
+        proxy_set_header Cf-Access-Authenticated-User-Email "";
+        proxy_set_header Tailscale-User-Login "";
+        proxy_set_header Tailscale-User-Name "";
+        proxy_set_header Tailscale-User-Profile-Pic "";
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "private, no-store" always;
+        proxy_buffering off;
+        proxy_redirect off;
+
+        location = /api/login {
+            if ($request_method != POST) { return 405; }
+            limit_req zone=siws_login burst=12 nodelay;
+            proxy_pass http://127.0.0.1:8080;
+        }
+
+        location = /launch { return 404; }
+        location = /mcp { return 404; }
+        location ^~ /mcp/ { return 404; }
+
+        location / {
+            proxy_pass http://127.0.0.1:8080;
+        }
+    }
+}

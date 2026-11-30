@@ -1,0 +1,1047 @@
+{
+ "network": {
+  "timezone": "Asia/Seoul",
+  "stops": [
+   {
+    "id": "S1",
+    "name": "정문",
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": "S2",
+    "name": "공장",
+    "x": 600,
+    "y": 0
+   },
+   {
+    "id": "S3",
+    "name": "안벽",
+    "x": 600,
+    "y": 400
+   },
+   {
+    "id": "S4",
+    "name": "창고",
+    "x": 0,
+    "y": 400
+   }
+  ],
+  "routes": [
+   {
+    "id": "A",
+    "name": "본선",
+    "color": "#1568a5",
+    "first_departure": "07:00",
+    "last_departure": "08:00",
+    "headway_min": 10,
+    "stops": [
+     "S1",
+     "S2",
+     "S3"
+    ],
+    "legs": [
+     {
+      "from": "S1",
+      "to": "S2",
+      "run_min": 4,
+      "length_m": 600,
+      "path_source": "야드 도로",
+      "dwell_sec": 60,
+      "path": [
+       [
+        0,
+        0
+       ],
+       [
+        600,
+        0
+       ]
+      ],
+      "path_xy": [
+       0,
+       0,
+       600,
+       0
+      ]
+     },
+     {
+      "from": "S2",
+      "to": "S3",
+      "run_min": 3,
+      "length_m": 400,
+      "path_source": "야드 도로",
+      "dwell_sec": null,
+      "path": [
+       [
+        600,
+        0
+       ],
+       [
+        600,
+        400
+       ]
+      ],
+      "path_xy": [
+       600,
+       0,
+       600,
+       400
+      ]
+     }
+    ]
+   },
+   {
+    "id": "B",
+    "name": "지선",
+    "color": "#087867",
+    "first_departure": "07:05",
+    "last_departure": "07:25",
+    "headway_min": 20,
+    "stops": [
+     "S1",
+     "S4"
+    ],
+    "legs": [
+     {
+      "from": "S1",
+      "to": "S4",
+      "run_min": 5,
+      "length_m": 400,
+      "path_source": "야드 도로",
+      "dwell_sec": null,
+      "path": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        400
+       ]
+      ],
+      "path_xy": [
+       0,
+       0,
+       0,
+       400
+      ]
+     }
+    ]
+   }
+  ],
+  "vehicles": [
+   {
+    "id": "V1",
+    "name": "1호",
+    "route": "A",
+    "service_status": "운행"
+   },
+   {
+    "id": "V2",
+    "name": "2호",
+    "route": "A",
+    "service_status": "운행"
+   },
+   {
+    "id": "V9",
+    "name": "9호",
+    "route": "A",
+    "service_status": "정비"
+   }
+  ],
+  "plans": [
+   {
+    "vehicle": "V1",
+    "route": "A",
+    "start_stop": "S1",
+    "first_departure": "07:00",
+    "last_departure": "08:00",
+    "layover_min": 2,
+    "data_basis": "가정"
+   },
+   {
+    "vehicle": "V2",
+    "route": "A",
+    "start_stop": "S3",
+    "first_departure": "07:10",
+    "last_departure": "07:40",
+    "layover_min": null,
+    "data_basis": "확정"
+   },
+   {
+    "vehicle": "V9",
+    "route": "A",
+    "start_stop": "S1",
+    "first_departure": "07:00",
+    "last_departure": "08:00",
+    "layover_min": 2,
+    "data_basis": "가정"
+   }
+  ]
+ },
+ "trips": [
+  {
+   "route": "A",
+   "back": false,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 420,
+     "dep": 420
+    },
+    {
+     "stop": "S2",
+     "arr": 424,
+     "dep": 425.0
+    },
+    {
+     "stop": "S3",
+     "arr": 428.0,
+     "dep": 428.0
+    }
+   ],
+   "id": "A-F-0700-V1"
+  },
+  {
+   "route": "B",
+   "back": false,
+   "vehicle": null,
+   "basis": "시간표",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 425,
+     "dep": 425
+    },
+    {
+     "stop": "S4",
+     "arr": 430,
+     "dep": 430.0
+    }
+   ],
+   "id": "B-F-0705"
+  },
+  {
+   "route": "B",
+   "back": true,
+   "vehicle": null,
+   "basis": "시간표",
+   "stops": [
+    {
+     "stop": "S4",
+     "arr": 425,
+     "dep": 425
+    },
+    {
+     "stop": "S1",
+     "arr": 430,
+     "dep": 430.0
+    }
+   ],
+   "id": "B-R-0705"
+  },
+  {
+   "route": "A",
+   "back": true,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S3",
+     "arr": 430.0,
+     "dep": 430.0
+    },
+    {
+     "stop": "S2",
+     "arr": 433.0,
+     "dep": 434.0
+    },
+    {
+     "stop": "S1",
+     "arr": 438.0,
+     "dep": 438.0
+    }
+   ],
+   "id": "A-R-0710-V1"
+  },
+  {
+   "route": "A",
+   "back": true,
+   "vehicle": "V2",
+   "basis": "확정",
+   "stops": [
+    {
+     "stop": "S3",
+     "arr": 430,
+     "dep": 430
+    },
+    {
+     "stop": "S2",
+     "arr": 433,
+     "dep": 434.0
+    },
+    {
+     "stop": "S1",
+     "arr": 438.0,
+     "dep": 438.0
+    }
+   ],
+   "id": "A-R-0710-V2"
+  },
+  {
+   "route": "A",
+   "back": false,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 440.0,
+     "dep": 440.0
+    },
+    {
+     "stop": "S2",
+     "arr": 444.0,
+     "dep": 445.0
+    },
+    {
+     "stop": "S3",
+     "arr": 448.0,
+     "dep": 448.0
+    }
+   ],
+   "id": "A-F-0720-V1"
+  },
+  {
+   "route": "A",
+   "back": false,
+   "vehicle": "V2",
+   "basis": "확정",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 441.0,
+     "dep": 441.0
+    },
+    {
+     "stop": "S2",
+     "arr": 445.0,
+     "dep": 446.0
+    },
+    {
+     "stop": "S3",
+     "arr": 449.0,
+     "dep": 449.0
+    }
+   ],
+   "id": "A-F-0721-V2"
+  },
+  {
+   "route": "B",
+   "back": false,
+   "vehicle": null,
+   "basis": "시간표",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 445,
+     "dep": 445
+    },
+    {
+     "stop": "S4",
+     "arr": 450,
+     "dep": 450.0
+    }
+   ],
+   "id": "B-F-0725"
+  },
+  {
+   "route": "B",
+   "back": true,
+   "vehicle": null,
+   "basis": "시간표",
+   "stops": [
+    {
+     "stop": "S4",
+     "arr": 445,
+     "dep": 445
+    },
+    {
+     "stop": "S1",
+     "arr": 450,
+     "dep": 450.0
+    }
+   ],
+   "id": "B-R-0725"
+  },
+  {
+   "route": "A",
+   "back": true,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S3",
+     "arr": 450.0,
+     "dep": 450.0
+    },
+    {
+     "stop": "S2",
+     "arr": 453.0,
+     "dep": 454.0
+    },
+    {
+     "stop": "S1",
+     "arr": 458.0,
+     "dep": 458.0
+    }
+   ],
+   "id": "A-R-0730-V1"
+  },
+  {
+   "route": "A",
+   "back": true,
+   "vehicle": "V2",
+   "basis": "확정",
+   "stops": [
+    {
+     "stop": "S3",
+     "arr": 452.0,
+     "dep": 452.0
+    },
+    {
+     "stop": "S2",
+     "arr": 455.0,
+     "dep": 456.0
+    },
+    {
+     "stop": "S1",
+     "arr": 460.0,
+     "dep": 460.0
+    }
+   ],
+   "id": "A-R-0732-V2"
+  },
+  {
+   "route": "A",
+   "back": false,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 460.0,
+     "dep": 460.0
+    },
+    {
+     "stop": "S2",
+     "arr": 464.0,
+     "dep": 465.0
+    },
+    {
+     "stop": "S3",
+     "arr": 468.0,
+     "dep": 468.0
+    }
+   ],
+   "id": "A-F-0740-V1"
+  },
+  {
+   "route": "A",
+   "back": true,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S3",
+     "arr": 470.0,
+     "dep": 470.0
+    },
+    {
+     "stop": "S2",
+     "arr": 473.0,
+     "dep": 474.0
+    },
+    {
+     "stop": "S1",
+     "arr": 478.0,
+     "dep": 478.0
+    }
+   ],
+   "id": "A-R-0750-V1"
+  },
+  {
+   "route": "A",
+   "back": false,
+   "vehicle": "V1",
+   "basis": "가정",
+   "stops": [
+    {
+     "stop": "S1",
+     "arr": 480.0,
+     "dep": 480.0
+    },
+    {
+     "stop": "S2",
+     "arr": 484.0,
+     "dep": 485.0
+    },
+    {
+     "stop": "S3",
+     "arr": 488.0,
+     "dep": 488.0
+    }
+   ],
+   "id": "A-F-0800-V1"
+  }
+ ],
+ "samples": [
+  {
+   "t": 410,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 0.0,
+     "y": 0.0,
+     "heading": 0.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S1",
+     "state": "운행 전",
+     "next_departure": 420
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 420,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 0.0,
+     "y": 0.0,
+     "heading": 0.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": 424,
+     "stop": null,
+     "state": "출발"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 420.3,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 13.2353,
+     "y": 0.0,
+     "heading": 0.0,
+     "speed": 5.29,
+     "next_stop": "S2",
+     "next_arrival": 424,
+     "stop": null,
+     "state": "출발"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 422,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 300.0,
+     "y": 0.0,
+     "heading": 0.0,
+     "speed": 10.59,
+     "next_stop": "S2",
+     "next_arrival": 424,
+     "stop": null,
+     "state": "운행 중"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 423.9,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 598.5294,
+     "y": 0.0,
+     "heading": 0.0,
+     "speed": 1.76,
+     "next_stop": "S2",
+     "next_arrival": 424,
+     "stop": null,
+     "state": "정류장 접근"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 424.5,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 600.0,
+     "y": 0.0,
+     "heading": 90.0,
+     "speed": 0.0,
+     "next_stop": "S3",
+     "next_arrival": 428.0,
+     "stop": "S2",
+     "state": "정차",
+     "next_departure": 425.0
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 426,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 600.0,
+     "y": 121.5686,
+     "heading": 90.0,
+     "speed": 9.41,
+     "next_stop": "S3",
+     "next_arrival": 428.0,
+     "stop": null,
+     "state": "운행 중"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 428.2,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 90.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "회차 대기",
+     "next_departure": 430.0
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 429,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0700-V1",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 90.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "회차 대기",
+     "next_departure": 430.0
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 270.0,
+     "speed": 0.0,
+     "next_stop": "S2",
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 전",
+     "next_departure": 430
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 432.5,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-R-0710-V1",
+     "x": 600.0,
+     "y": 43.1373,
+     "heading": 270.0,
+     "speed": 9.41,
+     "next_stop": "S2",
+     "next_arrival": 433.0,
+     "stop": null,
+     "state": "운행 중"
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0710-V2",
+     "x": 600.0,
+     "y": 43.1373,
+     "heading": 270.0,
+     "speed": 9.41,
+     "next_stop": "S2",
+     "next_arrival": 433,
+     "stop": null,
+     "state": "운행 중"
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 453.3,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-R-0730-V1",
+     "x": 600.0,
+     "y": 0.0,
+     "heading": 180.0,
+     "speed": 0.0,
+     "next_stop": "S1",
+     "next_arrival": 458.0,
+     "stop": "S2",
+     "state": "정차",
+     "next_departure": 454.0
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0732-V2",
+     "x": 600.0,
+     "y": 231.3725,
+     "heading": 270.0,
+     "speed": 9.41,
+     "next_stop": "S2",
+     "next_arrival": 455.0,
+     "stop": null,
+     "state": "운행 중"
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  },
+  {
+   "t": 510,
+   "states": [
+    {
+     "vehicle": "V1",
+     "route": "A",
+     "trip": "A-F-0800-V1",
+     "x": 600.0,
+     "y": 400.0,
+     "heading": 90.0,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": "S3",
+     "state": "운행 종료",
+     "next_departure": null
+    },
+    {
+     "vehicle": "V2",
+     "route": "A",
+     "trip": "A-R-0732-V2",
+     "x": 0.0,
+     "y": 0.0,
+     "heading": 180.0,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": "S1",
+     "state": "운행 종료",
+     "next_departure": null
+    },
+    {
+     "vehicle": "V9",
+     "route": "A",
+     "trip": null,
+     "x": null,
+     "y": null,
+     "heading": null,
+     "speed": 0.0,
+     "next_stop": null,
+     "next_arrival": null,
+     "stop": null,
+     "state": "정비"
+    }
+   ]
+  }
+ ]
+}

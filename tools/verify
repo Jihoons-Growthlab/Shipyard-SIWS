@@ -6,7 +6,7 @@ root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$root"
 
 if [ "$#" -eq 0 ]; then
-    printf '%s\n' 'Usage: tools/verify {erp|portal|twin|nginx} [...]' >&2
+    printf '%s\n' 'Usage: tools/verify {erp|portal|twin|nginx|design} [...]' >&2
     exit 2
 fi
 
@@ -14,6 +14,7 @@ for scope in "$@"; do
     case "$scope" in
         erp|portal|twin) path="apps/$scope" ;;
         nginx) path="ops/nginx" ;;
+        design) path="shared/design" ;;
         *) printf 'Unknown verification scope: %s\n' "$scope" >&2; exit 2 ;;
     esac
     git diff --check -- "$path"
@@ -41,5 +42,6 @@ PY
             ;;
         twin) tools/dev twin-test ;;
         nginx) ops/nginx/check-preview.sh ;;
+        design) python3 -B tools/design-check.py ;;
     esac
 done

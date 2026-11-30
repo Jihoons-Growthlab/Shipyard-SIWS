@@ -51,3 +51,15 @@
 - 이 시연은 WebGL 빌드에 포함된 스냅샷으로 촬영했습니다. 상단에 ERP 조회 상태와 스냅샷 시각이 표시됩니다.
 
 [Unity 실행·캡처 명령과 데이터 출처](../apps/twin/README.md)
+
+## 야드 셔틀 길찾기와 운행 시뮬레이션
+
+![포털: 출발지·도착지 선택, 도보+셔틀 경로, 대기·탑승·하차·도착 안내](media/portal/shuttle-navigation.gif)
+
+포털 `/shuttle/` › 길찾기. 시설을 검색하거나 지도에서 출발지·도착지를 고른 뒤 도보+셔틀 경로를 고릅니다. **안내 시작**을 누르면 시뮬레이션 시계가 출발 시각부터 진행하고, HUD가 도보 → 셔틀 대기 → 탑승 → 하차 → 도착 순으로 바뀝니다.
+
+![포털: 여러 셔틀이 운행 계획대로 동시에 이동](media/portal/shuttle-fleet-simulation.gif)
+
+![트윈: 길찾기 HUD와 셔틀 탑승 안내](media/twin-shuttle-navigation.gif)
+
+구조와 데이터는 [공간 데이터·길찾기·셔틀 운행](spatial-routing.md)을 참고합니다.

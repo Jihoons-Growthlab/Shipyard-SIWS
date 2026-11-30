@@ -1,6 +1,7 @@
 # Shipyard
 
-- ERP·Portal·Unity는 각각 `apps/erp`, `apps/portal`, `apps/twin`에 있다. 요청에 해당하는 앱만 열고, Unity 작업은 `apps/twin/AGENTS.md`와 그 작업별 경로 안내부터 읽는다.
-- 포트와 실행 명령은 [개발 가이드](docs/development.md)에 있다. ERP와 Twin 사이의 데이터 변경은 [연동 기준](shared/contracts/README.md)을 확인한다.
+- 요청에 해당하는 앱만 탐색한다. ERP·Portal·Unity는 각각 `apps/erp`, `apps/portal`, `apps/twin`에 있다. Unity 작업은 [앱 지침](apps/twin/AGENTS.md)과 관련 작업 경로부터 읽는다.
+- 실행·포트가 필요하면 [개발 가이드](docs/development.md), ERP–Twin 데이터 연동이 바뀌면 [연동 기준](shared/contracts/README.md)의 해당 절을 확인한다.
+- UI를 만들거나 고치기 전에 [디자인 시스템](DESIGN.md)과 해당 서비스 명세를 읽는다. 공통 토큰·컴포넌트를 재사용하고, 디자인 시스템을 바꾸면 `tools/verify design`을 실행한다.
 - 비밀과 로컬 DB는 Git에 올리지 않는다. 실행 중인 서버와 DB는 요청 범위에 따라 조작한다.
-- Claude·Codex 간 작업 분리, 코드 리뷰, 검증과 인수인계는 [공통 작업 절차](docs/ai-workflow.md)를 따른다.
+- 협업·검증·인수인계에는 [공통 작업 절차](docs/ai-workflow.md)의 해당 절을 적용한다. 재개할 때는 작업 기록과 현재 변경분부터 확인한다.

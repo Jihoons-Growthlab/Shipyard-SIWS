@@ -697,28 +697,14 @@ Button.tw-search-clear:hover { background-color: rgba(255, 255, 255, 0.08); }
 /* portrait bottom sheet: give the query and a few cards more height than the other drawers */
 .tw-portrait .tw-search { top: 30%; }
 
-/* ---------- walk pace (only while walking): segmented 느리게 / 보통 / 빠르게 under the top bar, right aligned ---------- */
+/* ---------- walk bar (only while walking): holds the character toggle under the top bar, right aligned ---------- */
 .tw-walk-pace {
     position: absolute; top: 58px; right: 16px; height: 34px; padding: 2px; display: none;
     flex-direction: row; align-items: center; border-radius: 9px; border-width: 1px;
     border-color: var(--gl-border); background-color: rgba(16, 19, 26, 0.92);
 }
 .tw-walking .tw-walk-pace { display: flex; }
-.tw-walk-pace-label { font-size: 11px; color: var(--gl-text-dim); padding: 0; margin: 0 6px 0 8px; }
-Button.tw-pace-button {
-    height: 28px; min-width: 52px; margin: 0 0 0 2px; padding: 0 10px; border-radius: 7px; border-width: 1px;
-    border-color: rgba(0, 0, 0, 0); background-color: rgba(0, 0, 0, 0);
-    font-size: 12px; color: var(--gl-text-dim); -unity-text-align: middle-center;
-    transition-property: background-color, border-color; transition-duration: 0.12s;
-}
-Button.tw-pace-button:hover { background-color: rgba(255, 255, 255, 0.07); color: var(--gl-text); }
-Button.tw-pace-button:focus { border-color: rgba(120, 230, 190, 0.55); }
-Button.tw-pace-button--on, Button.tw-pace-button--on:hover {
-    background-color: rgb(20, 64, 52); border-color: rgb(64, 190, 150); color: rgb(150, 240, 205); -unity-font-style: bold;
-}
 .tw-compact .tw-walk-pace { top: 54px; right: 8px; height: 44px; }
-.tw-compact .tw-walk-pace-label { display: none; }
-.tw-compact Button.tw-pace-button { height: 38px; min-width: 56px; font-size: 13px; }
 /* While walking the pace bar takes the first row under the top bar: the guide, the panels and the crane card move below it. */
 .tw-walking .tw-walk-hint, .tw-walking .tw-utility-panel { top: 100px; }
 .tw-walking .tw-crane { top: 106px; }
@@ -726,9 +712,9 @@ Button.tw-pace-button--on, Button.tw-pace-button--on:hover {
 .tw-walking.tw-compact .tw-detail { top: auto; }
 .tw-walking.tw-compact .tw-walk-hint, .tw-walking.tw-compact .tw-utility-panel, .tw-walking.tw-compact .tw-crane { top: 104px; }
 
-/* ---------- walk character (admin only: tw-avatar-allowed while walking): toggle at the end of the pace bar, menu below it ---------- */
+/* ---------- walk character preset (tw-avatar-allowed while walking): toggle at the end of the pace bar, menu below it ---------- */
 Button.tw-avatar-toggle {
-    display: none; height: 28px; min-width: 64px; margin: 0 0 0 6px; padding: 0 10px; border-radius: 7px; border-width: 1px;
+    display: none; height: 28px; min-width: 64px; margin: 0; padding: 0 10px; border-radius: 7px; border-width: 1px;
     border-color: var(--gl-border); background-color: rgba(255, 255, 255, 0.05);
     font-size: 12px; color: var(--gl-text); -unity-text-align: middle-center; -unity-font-style: bold;
 }

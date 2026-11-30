@@ -1,138 +1,112 @@
 # SIWS · 조선소 생산관리 ERP와 디지털 트윈
 
-호선별 생산계획, 설계·제조 BOM, 작업지시·실적, 블록 이동을 ERP에서 관리합니다. Unity에서는 야드 배치와 도크의 블록 탑재를 3D로 재생합니다. SIWS 포털에서는 ERP, 조선소 지도, 장비 모니터링과 Unity WebGL 디지털 트윈에 접근합니다.
+**Shipyard Integrated Work System.** 디지털 트윈에 필요한 데이터를 얻기 위해 자재 소요(MRP) 기반 생산관리 ERP를 직접 만들고, 그 데이터로 Unity 3D 조선소를 재생하는 개인 프로젝트입니다. 포털 하나에서 ERP, 생산 관제, 장비 모니터링, 야드 셔틀 길찾기, 디지털 트윈, 로컬 LLM 도우미를 사용합니다.
 
-## 개발 기록 · 2026-11-26
+![Unity 디지털 트윈에서 시점을 돌려 야드를 둘러보고, 도크를 눌러 점유 현황을 여는 화면](docs/media/twin/yard.gif)
 
-| 작업 | 변경 및 확인 범위 |
+`Python` · `PostgreSQL` · `Redis` · `InfluxDB` · `Unity 6 (C#, URP, UI Toolkit, WebGL)` · `FastAPI` · `MCP` · `Ollama` · `Docker` · `Tailscale` · `Nginx` · `Cloudflare Tunnel` · `Claude Code` · `Codex`
+
+| 앱 | 상세 페이지 |
 | --- | --- |
-| 야드 셔틀 | 포털에 **야드 셔틀** 카드를, 조선소 지도에 바로가기를 추가했습니다. 위성 지도 위에 A·B 노선과 7개 정류장을 표시합니다. **통합 보기**, **노선**, **정류장**, **배차 시간표** 탭에서 운행 방향, 정류장 순서, 첫차·막차와 다음 출발편을 조회합니다. 브라우저 390px·1280px 폭에서 지도와 탭 전환을 확인했습니다. |
-| 남측 야드 도로 | 본 야드와 남측 작업 구역을 잇는 접근로·교량과 자재 트럭 경로를 트윈 소스에 추가했습니다. Unity에서 교량을 포함한 트럭 주행 검증은 남아 있습니다. |
-| 3인칭 걸어보기 | 사원·관리자·임원 프리셋을 연결했습니다. 선택을 바꿔도 같은 위치에서 이동할 수 있고, 매달린 소품과 마차 바퀴가 움직임에 반응합니다. 절차형 보행과 저폴리 모델을 사용합니다. EditMode와 이동 캡처를 확인했으며 최신 동작의 브라우저·모바일 검증은 남아 있습니다. |
-| 안벽 상세 | ERP의 안벽 ID와 선석 ID를 연결해, 안벽을 클릭하면 소속 선석의 호선 배정과 이동 계획이 표시되도록 수정했습니다. [PR #4](https://github.com/Jihoons-Growthlab/Shipyard-SIWS/pull/4)가 통합 브랜치에 머지됐습니다. |
-| 로컬 조선소 도우미 | 포털이 맥북 내부의 `localhost` 요청을 받도록 수정했습니다. 단순 인사에는 조회·추론 없이 답하고, 업무 질문은 ERP 조회와 Ollama를 사용합니다. 로컬 두 주소에서 로그인 후 인사 요청의 정상 응답을 확인했습니다. |
-| 친구 시연 | 이메일 일회용 코드와 ERP 읽기 전용 계정을 사용하는 임시 HTTPS 시연 경로를 확인했습니다. 포털·관제·트윈 조회와 업무 변경 차단을 검증했습니다. |
+| 포털 | [로그인, 운영 홈, 생산 관제, 장비 모니터링, 야드 셔틀 길찾기](docs/apps/portal.md) |
+| 생산관리 ERP | [계획(대·중·소일정, BOM, MRP)과 실행(작업지시, 블록 이동, 품질)](docs/apps/erp.md) |
+| Unity 디지털 트윈 | [야드 탐색, 블록 탑재 재생, 3인칭 걷기, 통합검색](docs/apps/twin.md) |
+| 조선소 도우미 | [로컬 LLM과 MCP 조회 도구](docs/apps/assistant.md) |
+| 인프라 | [서버 분리, 접속 경로와 보안, 운영](docs/apps/infrastructure.md) |
 
-셔틀 노선과 시간표는 시연 데이터입니다. 지도 선은 정류장 간 연결 개요이며, 실제 차량 주행 경로와 트윈 길찾기의 연동은 다음 작업입니다. 안벽 수정은 이미 통합 브랜치에 있고, 표의 셔틀·도로·3인칭·도우미 변경은 개발 작업 트리 기준입니다.
+## 왜 만들었나
 
-## 화면별 시연
+디지털 트윈 업무를 하면서 **직접 처음부터 구축해 보고 싶었습니다.** 막상 시작하니 가장 큰 문제는 3D가 아니라 **데이터가 없다는 것**이었습니다. 크레인이 어떤 블록을 언제 들어 올리는지, 블록이 어디에 쌓여 있다가 어느 도크로 가는지 알려 줄 원천이 없었습니다.
 
-[화면별 GIF와 시연 순서](docs/demo.md) · [기능 명세](docs/spec.md)
+그래서 생산관리 ERP를 다뤄 본 경험을 살려, 트윈보다 먼저 **자재 소요 기반 ERP**를 만들었습니다. 설계 BOM에서 제조 BOM과 자재 소요를 계산하고, 작업지시·블록 이동·탑재 계획까지 이어지는 업무 데이터가 트윈이 그리는 모든 움직임의 원천이 됩니다. 조선소 공정은 AI에게 계속 질문하며 배웠고, 배운 내용을 ERP의 업무 규칙과 검사로 옮겼습니다.
 
-### SIWS 포털
+![기준정보에서 BOM, MRP, 작업지시, 블록 이동, 탑재 계획까지의 ERP 데이터가 API와 스냅샷으로 Unity 트윈에 전달됩니다](docs/media/readme/erp-to-twin.svg)
 
-![SIWS 로그인, 운영 현황과 ERP 진입](docs/media/portal/portal-overview.gif)
+## 시스템 구성
 
-통합 포털(8080)은 ERP 계정 로그인, 조선소 운영 지표와 블록 이동 현황, 지도, ERP·Swagger 진입과 Unity WebGL 실행을 제공합니다.
+![브라우저는 포털 하나로 들어오고, 앱은 개발 Mac에서, PostgreSQL·Redis·InfluxDB·Ollama는 Tailscale로 연결된 Windows 서버에서 실행합니다](docs/media/readme/architecture.svg)
 
-### 장비 모니터링
-
-![조선소 지도에서 크레인·중장비·차량 상태와 3D 모델 조회](docs/media/portal/equipment-monitoring.gif)
-
-장비 모니터링은 조선소 지도에서 크레인·중장비·차량의 위치와 운전 상태를 확인하고, 실제 조선소 설비에 연결할 수 없는 환경에서도 **운전 데이터를 생성·수집해 관제 흐름을 검증하는 화면**입니다. 수집을 시작하면 서버가 위치, 속도, 하중 등 장비 유형별 가상 계측값을 주기적으로 생성해 InfluxDB에 시계열 데이터로 저장합니다.
-
-지도에서 장비를 선택하면 최신 관측값, 수집 이력과 360° 3D 모델을 확인할 수 있습니다. ERP의 장비 등록 정보와 시뮬레이션 관측값을 함께 보여주므로, 장비가 등록돼 있어도 아직 수집된 데이터가 없는 상태를 구분할 수 있습니다.
-
-### 생산관리 ERP
-
-![통합 ERP의 업무 홈, 대일정, 제조 BOM과 MRP](docs/media/erp/planning.gif)
-
-[작업지시·품질·블록 이동 시연](docs/media/erp/execution.gif)
-
-### Unity 디지털 트윈
-
-![Unity 기본 시점, 야드 전체 시점과 크레인 시점](docs/media/shipyard-twin.gif)
-
-포털의 Unity WebGL 화면에서 기본 시점 → 야드 전체 → 크레인 시점으로 전환한 화면입니다.
-
-#### 호선별 블록 탑재 시뮬레이션
-
-![SN2040 블록 탑재 재생, 크레인 인양과 탑재 진척](docs/media/twin-erection-playback.gif)
-
-왼쪽 **블록 탑재**에서 호선을 고르면 하단에 도크·인도·크레인 작업과 블록별 탑재 일정이 펼쳐집니다. **재생**을 누르면 계획 순서에 따라 골리앗 크레인이 블록을 들어 올려 도크에 안착시킵니다. 3D 야드의 인양 표시와 함께 기준일, 현재 블록의 작업 진행률, 호선의 누적 탑재 수가 갱신됩니다.
-
-[전체 일정 전환과 다른 호선 시연](docs/demo.md#호선별-블록-탑재-시뮬레이션)
-
-## 구현 기능
-
-| 화면 | 주요 기능 |
+| 구성 | 역할 |
 | --- | --- |
-| Portal | ERP 계정 로그인, 운영 지표·지도 조회, ERP·Swagger·WebGL 진입 |
-| 장비 모니터링 | 크레인·중장비·차량의 지도 관제, 3D 모델 조회, 가상 계측값 수집·이력 조회 |
-| 업무 홈 | 자재 부족, 구매·작업·이동과 미결 품질 건 확인, 호선별 조회 |
-| 대일정 | 호선 주요 일정, 도크 점유, 선석 배정, 일정 변경 이력 |
-| 중일정 | 탑재 선후행, 블록 적치·준비, 크레인 부하, 의장 진척, 안벽 이동 |
-| 소일정 | 12주 계획·주간 발행, APS 일정 제안, 크레인 작업 배정 |
-| EBOM → MBOM → MRP | 도면·설계 BOM 리비전, 제조 공정·투입품, 발행 전 비교, 자재 소요와 부족 근거 |
-| 실행 | 구매·입고·출고, 강재 로트, 작업지시·실적, 조립·공수, 의장품, 블록 이동 |
-| 진척·품질 | 계획 대비 실적, 물량·공수, 검사 계획·입회 실적, NCR·펀치리스트 |
-| 관리·지도 | 기준정보, 시설·도크 배치, 조선소 지도, 그룹별 권한·감사 이력 |
-| Unity Twin | 3D 야드, 크레인 탑재 재생, 카메라 프리셋, 대상 툴팁, 수심도 |
+| **Portal** (8080) | 모든 접속의 입구입니다. 화면을 제공하고 ERP·도우미 요청을 중계하며, Unity WebGL 빌드를 `/twin/`에서 제공합니다. 장비 모의 계측 수집기도 여기서 돕니다. |
+| **생산관리 ERP** (8001) | 업무 API와 권한 검사, 계획 계산을 맡습니다. 외부 웹 프레임워크 없이 Python 표준 라이브러리 HTTP 서버로 구현했고, 의존성은 `psycopg`와 `redis` 두 개입니다. |
+| **Unity 디지털 트윈** | Unity 6로 만든 3D 조선소입니다. 같은 코드에서 macOS 앱과 WebGL을 빌드합니다. ERP에 연결하면 계획을 읽고, 연결할 수 없으면 빌드에 포함한 스냅샷으로 실행합니다. |
+| **조선소 도우미** (8787) | FastAPI와 FastMCP로 만든 조회 도우미입니다. 사용자 권한으로 ERP를 조회하고 로컬 모델이 답합니다. |
+| **데이터·추론 서버** | PostgreSQL, Redis, InfluxDB, Ollama를 Windows 노트북에서 실행합니다. 서비스 포트는 Tailscale 주소에만 엽니다. |
 
-## AI를 사용한 개발과 제품 기능
+세 앱을 한 저장소(모노레포)에 둔 이유는 두 가지입니다. ERP는 실제 업무용이 아니라 **디지털 트윈에 데이터를 공급하기 위한 시스템**이라, 호선·블록·시설·장비 ID와 좌표·시각 규칙이 트윈과 함께 바뀌어야 합니다. 또 개인 컴퓨터 자원이 한정돼 있어 여러 저장소와 실행 환경을 따로 관리하기 어려웠습니다. 앱 사이의 규칙은 [연동 기준](shared/contracts/README.md) 한 곳에 둡니다.
 
-![요구사항과 저장소 지침 확인, Claude·Codex 병렬 구현, 교차 리뷰와 검증](docs/media/readme/ai-development.png)
+## 데이터 목적에 맞춘 저장소
 
-**개발에서는** Claude Code가 트윈의 3인칭 프리셋과 도로 작업을, Codex가 포털 셔틀 화면과 로컬 도우미 응답 검증을 맡았습니다. 앱별 지침과 연동 계약을 읽고, 변경 범위와 검증 결과를 세션 간에 공유했습니다. [AI 작업 절차](docs/ai-workflow.md)
+![업무 원본은 PostgreSQL, 세션과 캐시는 Redis, 장비 계측은 InfluxDB, 자연어 응답은 로컬 Ollama가 맡고, 읽기는 ERP API 한 경로로 모입니다](docs/media/readme/data-stores.svg)
 
-**제품에서는** 조선소 도우미가 사용자 세션으로 ERP 읽기 API를 호출합니다. Ollama 로컬 모델이 조회 결과를 바탕으로 답변하고, 관련 화면 링크를 표시합니다. [도우미 실행 방법](docs/development.md#erp디지털-트윈-챗봇)
+모든 데이터를 PostgreSQL에 넣지 않고 성격에 따라 나눴습니다. 호선·블록·BOM처럼 관계와 트랜잭션이 필요한 업무 원본은 PostgreSQL에, 만료되어도 다시 만들 수 있는 로그인 세션은 Redis에, 1초마다 쌓이고 7일 뒤 버리는 장비 계측은 InfluxDB에 둡니다. 포털·트윈·도우미는 DB에 직접 붙지 않고 ERP API로 읽어서, 권한과 업무 규칙이 ERP 한 곳에 모입니다.
 
-![질문이 FastMCP 조회 도구와 사용자 권한의 ERP 조회를 거쳐 응답으로 돌아오는 흐름](docs/media/readme/assistant-flow.png)
+## 로컬 LLM과 MCP
 
-## 시스템 아키텍처
+![질문이 포털을 거쳐 도우미 서버로 가고, MCP 조회 도구가 사용자 권한으로 ERP를 읽은 뒤 Windows GPU의 로컬 모델이 근거와 함께 답합니다](docs/media/readme/assistant.svg)
 
-SIWS는 하나의 저장소에서 **포털**, **생산관리 ERP**, **Unity 디지털 트윈**을 관리합니다. 브라우저에서 접속하는 포털은 ERP 화면과 API를 프록시하고, Unity WebGL 빌드를 같은 주소에서 제공합니다.
+도우미는 클라우드 API 대신 **Ollama의 4B 로컬 모델**을 씁니다. 조회 결과를 설명하는 에이전트에는 이 정도 모델로 충분했고, 비용이 들지 않으며 업무 데이터가 외부로 나가지 않습니다. MCP 서버도 직접 구현해서 같은 조회 도구를 Claude Code 같은 외부 MCP 클라이언트에서도 쓸 수 있습니다. [도우미 상세](docs/apps/assistant.md)
 
-![포털과 생산관리 ERP, Unity 트윈 및 각 데이터 저장소의 연결](docs/media/readme/system-architecture.png)
+## 개선해 온 과정
 
-~~~mermaid
-flowchart TB
-    Browser["브라우저 · 포털 / ERP 화면 / Unity WebGL"]
-    Portal["SIWS Portal · Python HTTP · 8080"]
-    ERP["생산관리 ERP · Python HTTP · 8001"]
-    Browser -->|"화면 요청 · 인증된 API 호출"| Portal
-    Portal -->|"WebGL 빌드 제공"| Browser
-    Portal -->|"/erp/ · /api/* · /docs 프록시"| ERP
-    ERP --> PG["PostgreSQL · 업무 데이터"]
-    ERP --> Redis["Redis · 세션과 캐시"]
-    Portal --> Equipment["장비 관측 API · 가상 계측 수집기"]
-    Equipment --> Influx["InfluxDB · 장비 시계열"]
-~~~
+### 1. AI 에이전트를 팀원처럼 쓰는 하네스
 
-| 데이터 흐름 | 현재 동작 |
-| --- | --- |
-| **로그인과 업무 조회** | 포털의 로그인 요청을 ERP가 처리합니다. 포털은 후속 API 요청의 인증 헤더를 ERP에 전달하고, ERP에서 계정과 업무 권한을 확인합니다. |
-| **생산관리 데이터** | PostgreSQL이 호선·블록·BOM·작업지시·도크·탑재 계획의 원본입니다. 포털과 Unity는 ERP API를 통해 조회합니다. |
-| **디지털 트윈 조회와 재생** | WebGL은 포털을 통해 ERP API를 호출합니다. macOS 앱은 설정한 ERP 주소로 연결합니다. Unity는 호선별 계획과 모델을 사용해 날짜별 배치와 블록 탑재를 재생합니다. Python 파이프라인으로 내보낸 스냅샷을 빌드에 포함하며, ERP 연결 없이 실행할 때 사용할 수 있습니다. |
-| **생산 관제** | 포털 `/control`은 호선별 주간 탑재 계획(기준·예상)과 확정 실적(탑재 검사 합격, 블록당 한 번)을 간트로 보여 줍니다. 지연 블록의 원인은 NCR·ITP·탑재 검사 불합격·자재 미출고·선행 공정·선행 블록·미확정 이동·준비 보류 기록에서만 찾고, 근거가 없으면 '미확인'으로 표시합니다. 블록의 마지막 확정 위치(최종 이동 확정 시설)는 조선소 지도(`/map#block=…`)로, 수정은 ERP 화면(`/erp/#open=<조회>&q=<ID>`)으로, 모의 재생은 웹 트윈(`/twin/?hull=…&block=…`)으로 이어집니다. 새 API나 스키마 없이 ERP 조회 검색(`?hull=`, `f.<열>=`)만 씁니다. |
-| **장비 모니터링** | 지도는 ERP의 장비 등록 정보와 모의 관측값을 함께 표시합니다. 관리자가 수집을 시작하면 포털의 시뮬레이터가 크레인·중장비·차량의 계측값을 생성해 InfluxDB에 기록합니다. 관측 API는 ERP 세션을 확인한 뒤 수집 상태와 최근 기록을 반환합니다. |
+![컨텍스트, 병렬 구현, 자동 검사, 교차 리뷰, 인수인계의 다섯 단계와 보안 가드레일](docs/media/readme/ai-harness.svg)
 
-[ERP–Twin 데이터 계약](shared/contracts/README.md) · [Twin 스냅샷 형식](apps/twin/docs/TWIN_FORMAT.md)
+Claude Code와 Codex로 개발하면서 처음에는 매번 같은 설명을 반복하고, 한 에이전트가 고친 것을 다른 에이전트가 덮어쓰는 일이 있었습니다. 그래서 규칙은 문서로, 검사는 자동으로, 리뷰는 다른 에이전트가 하도록 바꿨습니다.
 
-| 경로 | 구성 |
-| --- | --- |
-| apps/portal | 포털 화면, Python ERP 프록시, 장비 데이터 시뮬레이션·수집 |
-| apps/erp | Python HTTP API, JavaScript 업무 화면, 생산·BOM·야드 업무 모듈 |
-| apps/assistant | FastAPI·FastMCP 조선소 도우미, ERP 조회와 Ollama 연동 |
-| apps/twin/unity | Unity 6 · C# · URP · UI Toolkit. 야드 렌더링, 탑재 재생과 패널 |
-| apps/twin/pipeline | 예시 시설·블록·운영계획 생성, OBJ 모델 생성, 스냅샷 내보내기 |
-| shared/contracts | ERP–Twin 데이터 연동 기준 |
-| shared/unity-packages | 공용 Unity 패키지 |
-| tools | 로컬 실행과 데이터 이관 |
+- **컨텍스트:** `AGENTS.md`와 앱별 `CLAUDE.md`에 어디부터 읽을지, 무엇을 지킬지 적었습니다. 앱 사이 규칙은 [연동 기준](shared/contracts/README.md), Unity 수정 위치는 [작업별 경로](apps/twin/docs/project-map.md)에 둡니다.
+- **자동 검사:** Claude Code 훅이 파일을 고칠 때마다 Python·JSON·셸 문법을, 작업을 마칠 때 `git diff --check`를 검사합니다. 앱별 테스트는 `tools/verify erp portal twin design` 한 명령으로 돌립니다.
+- **교차 리뷰:** 한 에이전트의 변경분을 다른 에이전트가 다시 읽고, 고치기 전 코드에서 실패가 재현되는지까지 확인합니다. 예를 들어 크레인 정격하중표 작업은 Codex 리뷰 → Claude 수정 → 수정 전 코드로 3건 실패 재현 → 수정 후 3/3 통과 → Codex 독립 재검증 순으로 진행했습니다. [리뷰 기록](docs/handoffs/herdr-review.md)
+- **보안 가드레일:** 에이전트는 샌드박스에서 실행되고 `.env`와 `~/.ssh` 읽기가 막혀 있습니다. 비밀번호·토큰과 로컬 DB는 `.gitignore`로 Git에서 빼고, 문서에는 IP·이메일 같은 개인 접속 정보를 쓰지 않습니다. 테스트는 실제 DB 대신 임시 SQLite로 돌립니다.
+
+[AI 작업·리뷰 절차](docs/ai-workflow.md)
+
+### 2. 접속 경로마다 다른 게이트
+
+![로컬, Tailscale, 인터넷 시연 세 경로가 각자의 게이트를 거쳐 포털에 도착하고, 업무 권한은 ERP가 최종 확인합니다](docs/media/readme/network.svg)
+
+지인에게 시연하려고 외부 접속을 열면서 경로별로 막는 방법을 나눴습니다. Tailscale 기기는 Nginx가 본인 식별과 시연 허용 목록을 확인하고, 인터넷 시연은 로그인 게이트가 Host·Origin을 검사하고 로그인 시도를 분당 12회로 제한합니다. 어떤 경로로 들어와도 업무 권한은 ERP가 요청마다 확인합니다. [인프라 상세](docs/apps/infrastructure.md)
+
+### 3. 디스크 부족 → 데이터·추론 서버 분리
+
+![Mac 한 대에서 모든 서비스를 돌리던 구조에서 데이터와 추론을 Windows 서버로 옮겨, 여유 공간이 31GB에서 53GB가 되었습니다](docs/media/readme/server-split.svg)
+
+Mac 디스크가 31GB까지 줄자, 상태를 가진 서비스(PostgreSQL, Redis, InfluxDB, Ollama)만 쓰지 않던 Windows 노트북으로 옮겼습니다. 자주 고치는 앱 서버와 Unity는 Mac에 남겼습니다.
+
+- **정리:** 프로젝트가 쓰지 않는 Unity 에디터(17GB)와 지난 데모 빌드(5.7GB)를 지워 여유 공간을 **31GB → 53GB**로 늘렸습니다. Mac의 Docker 이미지와 모델은 서버가 안정적인지 확인한 뒤 정리해 약 75GB를 예상합니다.
+- **설정 분리:** 코드에 고정돼 있던 DB·InfluxDB 주소를 환경변수로 바꿨습니다. 설정하지 않으면 예전처럼 로컬을 씁니다.
+- **안전한 이전:** 서버를 멈춘 뒤 DB를 옮기고, 양쪽 102개 테이블의 행 수 해시가 같은지 확인했습니다. 두 줄만 지우면 로컬로 되돌릴 수 있습니다.
+- **GPU 추론:** GTX 1060 드라이버를 올려 Ollama가 Vulkan 대신 CUDA로 돌게 했고, Mac에서 원격으로 호출해도 초당 약 39토큰을 냅니다.
+- **드러난 문제:** DB가 다른 기기로 가면서 쿼리 한 번이 약 28ms가 되자, 블록마다 따로 조회하던 탑재 일정 API가 8.4초로 느려졌습니다. 같은 기기에서는 보이지 않던 N+1 쿼리이며, 일괄 조회로 바꾸는 것이 다음 개선입니다.
+
+[서버 분리 절차](docs/development.md#데이터추론-서버-분리) · [개발 기록](docs/changelog.md)
 
 ## 실행
 
-[로컬 개발 가이드](docs/development.md)에서 최초 설치와 환경변수 설정을 마친 뒤, 저장소 루트에서 실행합니다.
+[로컬 개발 가이드](docs/development.md)에서 최초 설치와 환경변수를 설정한 뒤, 저장소 루트에서 각 서비스를 실행합니다.
 
 | 서비스 | 명령 | 접속 |
 | --- | --- | --- |
-| PostgreSQL 17 · Redis | `tools/dev db-up` | 55432 · 56379 |
-| InfluxDB | `tools/dev equipment-db-up` | 장비 계측 시계열 저장 |
+| PostgreSQL · Redis | `tools/dev db-up` (또는 [서버 PC](docs/development.md#데이터추론-서버-분리)) | 55432 · 56379 |
+| InfluxDB | `tools/dev equipment-db-up` | 8086 |
 | ERP | `tools/dev erp` | [ERP](http://127.0.0.1:8001/) · [Swagger](http://127.0.0.1:8001/docs) |
 | Portal | `tools/dev portal` | [Portal](http://127.0.0.1:8080/) |
+| 조선소 도우미 | `tools/dev assistant` | 포털·ERP·트윈 오른쪽 아래 |
 | Unity WebGL | `apps/twin/tools/build-web.sh` | [포털 디지털 트윈](http://127.0.0.1:8080/twin/) |
-| Unity Twin | `tools/dev twin-build` 후 `tools/dev twin-run` | macOS 앱 · 에디터 6000.3.23f1 |
+| Unity macOS 앱 | `tools/dev twin-build` 후 `tools/dev twin-run` | 에디터 6000.3.23f1 |
 
-- [ERP 업무 흐름](apps/erp/docs/ERP_WORKFLOW.md) · [ERP 사용 가이드와 API](apps/erp/README.md)
-- [Unity 실행과 데이터 갱신](apps/twin/README.md) · [Unity 코드 구조](apps/twin/docs/project-map.md)
-- [ERP–Twin 연동 기준](shared/contracts/README.md) · [스냅샷 형식](apps/twin/docs/TWIN_FORMAT.md)
+검사는 `tools/verify erp portal twin design`으로 실행합니다.
+
+## 문서
+
+| 문서 | 내용 |
+| --- | --- |
+| [기능 명세](docs/spec.md) | ERP 메뉴별 업무 규칙, Unity 화면 조작 |
+| [ERP–Twin 연동 기준](shared/contracts/README.md) · [스냅샷 형식](apps/twin/docs/TWIN_FORMAT.md) | ID·좌표·시각 규칙, 오프라인 데이터 |
+| [ERP 업무 흐름](apps/erp/docs/ERP_WORKFLOW.md) · [ERP API](apps/erp/README.md) | 업무 순서, API 사용법 |
+| [Unity 실행](apps/twin/README.md) · [Unity 코드 구조](apps/twin/docs/project-map.md) | 데이터 갱신, 작업별 수정 위치 |
+| [공간 데이터·길찾기·셔틀](docs/spatial-routing.md) | 도로망, 경로 계산, 셔틀 운행 모의 |
+| [인프라 현황](docs/infrastructure/README.md) | 실측 포트·프로세스, 장애 점검, 보안 검토 |
+| [개발 기록](docs/changelog.md) | 날짜별 변경과 검증 범위 |

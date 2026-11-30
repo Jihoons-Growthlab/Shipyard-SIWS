@@ -19,6 +19,8 @@ RAILS_READ_AT = -1e9   # monotonic time of the last ERP crane_rails read
 BIND_HOSTS = [h.strip() for h in os.getenv('SHIPYARD_BIND_HOSTS', '127.0.0.1').split(',') if h.strip()]
 EXTRA_HOSTS = [h.strip().lower() for h in os.getenv('SHIPYARD_ALLOWED_HOSTS', '').split(',') if h.strip()]
 ALLOWED_HOSTS = {h.lower().removesuffix('.') for h in BIND_HOSTS + EXTRA_HOSTS}
+if '127.0.0.1' in BIND_HOSTS:
+    ALLOWED_HOSTS.add('localhost')
 ERP_URL = os.getenv('SHIPYARD_ERP_URL', 'http://127.0.0.1:8001/')
 UNITY_APP = Path(os.getenv('SHIPYARD_UNITY_APP', str(ROOT.parent / 'twin' / 'Builds' / 'ShipyardTwin.app')))
 TWIN_URL = os.getenv('SHIPYARD_TWIN_URL', '')
@@ -48,7 +50,10 @@ class Portal(BaseHTTPRequestHandler):
 
     def allowed_host(self):
         host, _, port = (self.headers.get('Host') or '').lower().rpartition(':')
-        return port == str(PORT) and host.removesuffix('.') in ALLOWED_HOSTS
+        host = host.removesuffix('.')
+        if host == 'localhost' and self.client_address[0] != '127.0.0.1':
+            return False
+        return port == str(PORT) and host in ALLOWED_HOSTS
 
     def twin_web(self):
         relative = urlsplit(self.path).path[len('/twin/'):] or 'index.html'
@@ -218,6 +223,12 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'shipyard-icon.png').read_bytes(), 'image/png')
         if self.path == '/twin-preview.png':
             return self.send(200, (ROOT / 'twin-preview.png').read_bytes(), 'image/png')
+        if urlsplit(self.path).path == '/design/siws.css':
+            # Shared SIWS design tokens and components (shared/design/siws.css).
+            return self.send(200, (ROOT.parent.parent / 'shared' / 'design' / 'siws.css').read_bytes(), 'text/css')
+        if urlsplit(self.path).path == '/design/siws-theme.js':
+            # Shared light/dark theme switch (shared/design/siws-theme.js).
+            return self.send(200, (ROOT.parent.parent / 'shared' / 'design' / 'siws-theme.js').read_bytes(), 'application/javascript')
         if self.path == '/apps.json':
             return self.send(200, (ROOT / 'apps.json').read_bytes())
         if self.path == '/yard-hero.jpg':
@@ -226,6 +237,16 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'production-control.jpg').read_bytes(), 'image/jpeg')
         if self.path == '/equipment-monitoring.jpg':
             return self.send(200, (ROOT / 'equipment-monitoring.jpg').read_bytes(), 'image/jpeg')
+        if self.path == '/yard-shuttle.jpg':
+            return self.send(200, (ROOT / 'yard-shuttle.jpg').read_bytes(), 'image/jpeg')
+        if urlsplit(self.path).path in ('/shuttle', '/shuttle/'):
+            return self.send(200, (ROOT / 'shuttle.html').read_bytes(), 'text/html')
+        if self.path.startswith('/shuttle/nav/'):
+            # Navigation modules of the shuttle page (apps/portal/nav/*.js); plain names only, no subfolders.
+            name = self.path[len('/shuttle/nav/'):]
+            if name.endswith('.js') and name[:-3].replace('-', '').isalnum() and (ROOT / 'nav' / name).is_file():
+                return self.send(200, (ROOT / 'nav' / name).read_bytes(), 'text/javascript')
+            return self.send(404, {'message': '페이지가 없습니다.'})
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/process-guide', '/process-guide/'):

@@ -11,6 +11,8 @@ namespace ShipyardTwin
     /// on its own:
     /// <list type="bullet">
     /// <item><c>find</c> {query}: candidates from <see cref="YardObjectSearch.Find"/> (the unified search's data and ranking).</item>
+    /// <item><c>list</c> {query: Hull|Crane|Facility|Vehicle|Block}: every object of that category from
+    /// <see cref="YardObjectSearch.List"/> (the asset browser's buttons), opened afterwards like a found candidate.</item>
     /// <item><c>open</c> {pick}: one of the last candidates through <see cref="YardObjectSearch.Open"/> (the search's camera
     /// framing, highlight and detail popup), then <c>arrived</c> only once the camera has settled with the target in view.</item>
     /// <item><c>lift</c>: frames the block on a goliath hook now (the guide's own remark, pressed by the user).</item>
@@ -22,7 +24,7 @@ namespace ShipyardTwin
     /// </summary>
     public sealed class TwinAssistantBridge : MonoBehaviour
     {
-        public const int Limit = 6;
+        public const int Limit = 6, ListLimit = 80;
         private const float PollSeconds = 0.1f, ArrivalTimeout = 6f, SettleSpeed = 0.6f, SettleShare = 0.15f;
 
         [Serializable]
@@ -139,6 +141,9 @@ namespace ShipyardTwin
                 case "find":
                     Find(request);
                     break;
+                case "list":
+                    List(request);
+                    break;
                 case "open":
                     Open(request);
                     break;
@@ -173,6 +178,35 @@ namespace ShipyardTwin
 
             _last.Clear();
             if (query.Length > 0) _last.AddRange(YardObjectSearch.Find(model, query, Limit));
+            Answer(reply);
+        }
+
+        /// <summary>The category to list, by its name; null for an unknown name or one that is never listed.</summary>
+        public static TargetCategory? ListCategory(string name) =>
+            Enum.TryParse<TargetCategory>(Clean(name), true, out var category) &&
+            category != TargetCategory.None && category != TargetCategory.Prop && Enum.IsDefined(typeof(TargetCategory), category)
+                ? category : (TargetCategory?)null;
+
+        private void List(Request request)
+        {
+            var reply = new Reply { id = request.id, op = "list" };
+            var category = ListCategory(request.query);
+            var model = Ship != null ? Ship.Model : null;
+            if (category == null || model == null)
+            {
+                reply.state = category == null ? "none" : "notready";
+                reply.reason = category == null ? "목록으로 볼 수 없는 분류입니다." : "야드 장면을 불러오는 중입니다. 잠시 후 다시 요청해 주세요.";
+                Send(reply);
+                return;
+            }
+
+            _last.Clear();
+            _last.AddRange(YardObjectSearch.List(model, category.Value, ListLimit));
+            Answer(reply);
+        }
+
+        private void Answer(Reply reply)
+        {
             reply.results = new Candidate[_last.Count];
             for (var i = 0; i < _last.Count; i++)
             {

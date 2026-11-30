@@ -46,6 +46,16 @@ namespace ShipyardTwin
         /// <summary>Forward distance this frame (signed, along the root's facing).</summary>
         public float Distance;
         public float Time;
+        /// <summary>Frame time used for the props' springs and chains, seconds (clamped).</summary>
+        public float Dt;
+        /// <summary>Forward acceleration, m/s² (smoothed): riders lean back when it speeds up, forward when it brakes.</summary>
+        public float Accel;
+        /// <summary>Turn rate of the root, degrees/s (right +): riders and hanging props swing outwards.</summary>
+        public float Turn;
+
+        /// <summary>Idle / walk / run shares from the actual speed (what an Animator blend tree would read).</summary>
+        public static float MoveShare(float speed) => Mathf.SmoothStep(0f, 1f, Mathf.Abs(speed) / 0.3f);
+        public static float RunShare(float speed) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.2f, 4f, Mathf.Abs(speed)));
     }
 
     /// <summary>
@@ -119,7 +129,12 @@ namespace ShipyardTwin
             public float Stoop, WalkLean = 4f, RunLean = 14f, HeadCompensation = 0.7f;
             public float ArmSwing = 20f, RunArmSwing = 42f, Elbow = 14f, RunElbow = 85f, Twist = 6f, LookAround = 12f, Seed;
             public float Bob = 0.022f, RunBob = 0.05f, RunCrouch = 0.06f;
+            /// <summary>Per-person stride factor: two people on one root keep the same speed with different cadences.</summary>
+            public float StrideScale = 1f;
         }
+
+        /// <summary>On hands and knees (<see cref="Crawl"/>) instead of upright: shorter, faster steps.</summary>
+        public bool Crawling;
 
         private sealed class Leg
         {
@@ -174,8 +189,21 @@ namespace ShipyardTwin
         /// <summary>Stance share of the cycle: 0.6 walking (double support) .. 0.36 running (flight).</summary>
         public static float Duty(float run) => Mathf.Lerp(0.6f, 0.36f, run);
 
-        /// <summary>Step length (half a cycle) at this speed, capped by what the leg can reach in stance.</summary>
+        /// <summary>Stance share of a crawl (knees and hands).</summary>
+        public static float CrawlDuty(float run) => Mathf.Lerp(0.62f, 0.45f, run);
+
+        /// <summary>
+        /// Step length (half a cycle) at this speed, capped by what the leg can reach in stance. The stance slide of
+        /// <see cref="Locomote"/> / <see cref="Crawl"/> is step × duty, so with the phase advanced by
+        /// <see cref="Advance"/> a planted foot moves back exactly as far as the root moves forward.
+        /// </summary>
         public float StepLength(float speed, float run)
+        {
+            if (Crawling) return Mathf.Clamp(0.18f + 0.1f * speed, 0.18f, 0.4f) * S.StrideScale;
+            return UprightStep(speed, run) * S.StrideScale;
+        }
+
+        private float UprightStep(float speed, float run)
         {
             var walk = 0.32f + 0.28f * speed;
             var sprint = 0.5f + 0.16f * speed;
@@ -241,47 +269,65 @@ namespace ShipyardTwin
             var w = m.Move;
             var run = m.Run;
             var cycle = 2f * Mathf.PI * Phase;
-            var duty = Mathf.Lerp(0.62f, 0.45f, run);
-            var step = Mathf.Clamp(0.22f + 0.14f * Mathf.Abs(m.Speed), 0.22f, 0.5f);
-            var amplitude = step * duty * w;
+            var duty = CrawlDuty(run);
+            var amplitude = StepLength(Mathf.Abs(m.Speed), run) * duty * w;
             var breath = Mathf.Sin(m.Time * 2.2f + S.Seed);   // panting
+            const float hipZ = -0.3f, kneeY = 0.055f, kneeAhead = 0.04f;
 
-            var bob = (0.02f + 0.02f * load) * w * Mathf.Cos(2f * cycle);
-            var hipY = 0.5f - 0.03f * load - bob + 0.006f * breath;
-            const float hipZ = -0.3f;
+            // Knees: left with phase 0.5 (opposite the left hand), right with phase 0. The hips ride as high as the
+            // knee nearest under them allows, so a stance knee stays on its ground point (the bob comes from the gait).
+            var kneeZ = new float[2];
+            var kneeLift = new float[2];
+            var hipY = 0f;
+            for (var i = 0; i < 2; i++)
+            {
+                var u = Mathf.Repeat(Phase + (i == 0 ? 0.5f : 0f), 1f);
+                var (z, lift) = Cycle(u, duty, amplitude, 0.06f * w * (1f + run));
+                kneeZ[i] = hipZ + kneeAhead + z;
+                kneeLift[i] = lift;
+                var reach = S.Thigh * S.Thigh - (kneeAhead + z) * (kneeAhead + z) - 0.03f * 0.03f;
+                if (u < duty || w < 0.01f) hipY = Mathf.Max(hipY, kneeY + Mathf.Sqrt(Mathf.Max(0.01f, reach)));
+            }
+
+            if (hipY <= 0f) hipY = kneeY + Mathf.Sqrt(Mathf.Max(0.01f, S.Thigh * S.Thigh - amplitude * amplitude));
             Hips.localPosition = new Vector3(0f, hipY, hipZ);
             Hips.localRotation = Quaternion.Euler(70f, 0f, 3f * w * Mathf.Sin(cycle));
-
-            // Knees: left with phase 0.5 (opposite the left hand), right with phase 0.
             for (var i = 0; i < 2; i++)
             {
                 var leg = _legs[i];
-                var u = Mathf.Repeat(Phase + (i == 0 ? 0.5f : 0f), 1f);
-                var (z, lift) = Cycle(u, duty, amplitude, 0.06f * w * (1f + run));
                 var hip = new Vector3(leg.Side * S.HipHalfWidth, hipY, hipZ);
-                var knee = new Vector3(leg.Side * (S.HipHalfWidth + 0.03f), 0.055f + lift, hipZ + 0.06f + z);
-                var thighDir = knee - hip;
-                knee = hip + thighDir.normalized * S.Thigh;   // rigid thigh: the knee may hover slightly at the ends
+                var target = new Vector3(leg.Side * (S.HipHalfWidth + 0.03f), kneeY + kneeLift[i], kneeZ[i]);
+                var reach = target - hip;
+                if (reach.magnitude < S.Thigh)
+                {
+                    // Closer than the rigid thigh (the swing knee under low hips): keep its height, move it along z
+                    // instead of pushing it through the ground.
+                    var along = Mathf.Sqrt(Mathf.Max(0f, S.Thigh * S.Thigh - reach.x * reach.x - reach.y * reach.y));
+                    target.z = hip.z + (reach.z >= 0f ? along : -along);
+                }
+
+                var knee = hip + (target - hip).normalized * S.Thigh;   // rigid thigh: never below the ground
                 Place(leg.Thigh, hip, knee, Vector3.forward);
-                var ankle = knee + new Vector3(0f, 0.05f + 0.6f * lift, -S.Shin);
+                var ankle = knee + new Vector3(0f, 0.05f + 0.6f * kneeLift[i], -S.Shin);
                 Place(leg.Shin, knee, ankle, Vector3.down);
                 leg.Foot.localPosition = ankle;
-                leg.Foot.localRotation = Quaternion.Euler(95f - 25f * lift / 0.06f, 0f, 0f);   // toes tucked under, sole back
+                leg.Foot.localRotation = Quaternion.Euler(95f - 25f * Mathf.Clamp01(kneeLift[i] / 0.06f), 0f, 0f);   // toes tucked, sole back
             }
 
-            var lean = 88f + 5f * load + ExtraLean;
+            // The back sags under the rider's load; the head stays raised towards the coin.
+            var lean = 84f + 3f * load + ExtraLean;
             Spine.localPosition = new Vector3(0f, hipY + 0.02f, hipZ + 0.04f);
-            Spine.localRotation = Quaternion.Euler(lean + 2f * breath, -4f * w * Mathf.Cos(cycle), 3f * w * Mathf.Sin(cycle));
+            Spine.localRotation = Quaternion.Euler(lean + 2f * breath, -4f * w * Mathf.Cos(cycle), 3f * w * Mathf.Sin(cycle) + ExtraRoll);
             Head.localRotation = Quaternion.Euler(-lean * 0.85f + HeadPitch + 3f * w * Mathf.Cos(2f * cycle), HeadYaw, 0f);
 
-            // Hands: right with phase 0.5, left with phase 0 (diagonal to the knees).
+            // Hands: right with phase 0.5, left with phase 0 (diagonal to the knees), planted under the shoulders.
             for (var i = 0; i < 2; i++)
             {
                 var arm = _arms[i];
                 var u = Mathf.Repeat(Phase + (i == 0 ? 0f : 0.5f), 1f);
-                var (z, lift) = Cycle(u, duty, amplitude * 1.1f, 0.08f * w * (1f + run));
+                var (z, lift) = Cycle(u, duty, amplitude, 0.08f * w * (1f + run));
                 var shoulder = SpinePoint(new Vector3(arm.Side * S.ShoulderHalfWidth, S.SpineLength - S.ShoulderDrop, 0f));
-                var hand = new Vector3(arm.Side * (S.ShoulderHalfWidth + 0.04f), 0.035f + lift, shoulder.z + 0.06f + z);
+                var hand = new Vector3(arm.Side * (S.ShoulderHalfWidth + 0.04f), 0.035f + 0.06f + lift, shoulder.z + z);
                 var elbow = Joint(shoulder, hand, S.UpperArm, S.Forearm, new Vector3(arm.Side * 0.4f, 0f, -1f));
                 var wrist = elbow + (hand - elbow).normalized * S.Forearm;
                 Place(arm.Upper, shoulder, elbow, Vector3.forward);
@@ -290,6 +336,12 @@ namespace ShipyardTwin
 
             PoseLoose(w * 0.6f, run, cycle, m.Time);
         }
+
+        /// <summary>Root-space point of a foot's sole (i = 0 left, 1 right), for the no-slip check.</summary>
+        internal Vector3 SolePoint(int i) => Root.InverseTransformPoint(_legs[i].Foot.TransformPoint(new Vector3(0f, -S.Ankle, 0f)));
+
+        /// <summary>Root-space point of a knee (end of the thigh), for the crawl's no-slip check.</summary>
+        internal Vector3 KneePoint(int i) => Root.InverseTransformPoint(_legs[i].Thigh.TransformPoint(new Vector3(0f, -S.Thigh, 0f)));
 
         /// <summary>
         /// Seated with the hips at the root origin (riding, or on the cart's seat): legs reach the given ankle points
@@ -322,11 +374,19 @@ namespace ShipyardTwin
         }
 
         /// <summary>Position (z, lift) of a limb end at cycle position u: stance slides back, swing carries it forward raised.</summary>
+        /// <remarks>
+        /// The swing is a cubic Hermite curve whose end speeds equal the stance slide, so the limb leaves and meets the
+        /// ground standing still in the world (no skating at toe-off or touch-down).
+        /// </remarks>
         private static (float z, float lift) Cycle(float u, float duty, float amplitude, float lift)
         {
             if (u < duty) return (amplitude * (1f - 2f * u / duty), 0f);
             var k = (u - duty) / (1f - duty);
-            return (-amplitude * Mathf.Cos(Mathf.PI * k), lift * Mathf.Sin(Mathf.PI * k));
+            var tangent = -2f * amplitude * (1f - duty) / duty;   // dz/dk of the stance, carried over
+            float k2 = k * k, k3 = k2 * k;
+            var z = (2f * k3 - 3f * k2 + 1f) * -amplitude + (k3 - 2f * k2 + k) * tangent +
+                    (-2f * k3 + 3f * k2) * amplitude + (k3 - k2) * tangent;
+            return (z, lift * Mathf.Sin(Mathf.PI * k));
         }
 
         /// <summary>One upright leg: the foot rolls over the toe at push-off and lands heel first; two-bone knee.</summary>

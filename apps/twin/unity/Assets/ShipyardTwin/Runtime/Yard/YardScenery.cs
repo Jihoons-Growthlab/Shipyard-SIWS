@@ -14,6 +14,7 @@ namespace ShipyardTwin
         public Road[] roads = new Road[0];
         public PropPlacement[] props = new PropPlacement[0];
         public Route[] routes = new Route[0];
+        public RoadLink[] links = new RoadLink[0];
 
         public static SceneryFile Parse(string json)
         {
@@ -26,14 +27,45 @@ namespace ShipyardTwin
             file.roads ??= new Road[0];
             file.props ??= new PropPlacement[0];
             file.routes ??= new Route[0];
+            file.links ??= new RoadLink[0];
+            foreach (var link in file.links)
+            {
+                link.points ??= new LinkPoint[0];
+            }
+
             return file;
         }
     }
 
+    /// <summary>Road centre line (yard metres, any heading); a bridge is drawn on a deck where it leaves the paving.</summary>
     [Serializable]
     public sealed class Road
     {
         public float x0, y0, x1, y1, width;
+        public bool bridge;
+    }
+
+    /// <summary>
+    /// Where the road network joins two coastal zones (main yard → south lines): named yard points in driving order,
+    /// each on a road centre line (junction, bridge ends, end of the access road), for route finding across zones.
+    /// </summary>
+    [Serializable]
+    public sealed class RoadLink
+    {
+        public string id;
+        public string from;
+        public string to;
+        public float bridge_m;
+        public LinkPoint[] points = new LinkPoint[0];
+
+        public Vector2[] Path() => points.Select(p => new Vector2(p.x, p.y)).ToArray();
+    }
+
+    [Serializable]
+    public sealed class LinkPoint
+    {
+        public string id;
+        public float x, y;
     }
 
     [Serializable]
@@ -261,6 +293,16 @@ namespace ShipyardTwin
             foreach (var road in roads)
             {
                 BuildRoad(road, roads, laid);
+            }
+
+            if (roads.Any(r => r.bridge))
+            {
+                context.Services.TryGet<TwinFile>(out var twin);
+                var paved = PavedTest(twin);
+                foreach (var road in roads.Where(r => r.bridge))
+                {
+                    BuildBridge(road, paved);
+                }
             }
 
             var missing = 0;
@@ -511,6 +553,120 @@ namespace ShipyardTwin
                     }
                 }
             }
+        }
+
+        /// <summary>Metres a bridge deck runs onto the paving past its last open-water sample (covers oblique edges).</summary>
+        public const float BridgeBearing = 6f;
+
+        /// <summary>Distance between bridge piers (m).</summary>
+        public const float PierPitch = 30f;
+
+        /// <summary>Depth of the bridge girder below its top (m).</summary>
+        public const float GirderDepth = 1.8f;
+
+        /// <summary>True for yard points on a paved site (any coastal zone of the yard plan); never without a plan.</summary>
+        public static Func<Vector2, bool> PavedTest(TwinFile twin)
+        {
+            if (twin?.yard?.facilities == null || !twin.yard.facilities.Any(f => f.kind == "도크" && f.HasFootprint))
+            {
+                return _ => false;
+            }
+
+            var sites = YardLayout.Zones(twin).Select(z => (Zone: z, Site: YardEnvironment.SiteOutline(z))).Where(s => s.Site.Count >= 3).ToList();
+            return p => sites.Any(s => Polygon2D.Contains(s.Site, s.Zone.ToLocal(p)));
+        }
+
+        /// <summary>
+        /// Stretch of a bridge road off the paving: distances along its centre line from the start (surface ends
+        /// included, sampled every metre) of the first and last point off the paving. Null when it stays on the paving.
+        /// </summary>
+        public static (float From, float To)? BridgeSpan(Road road, Func<Vector2, bool> paved)
+        {
+            var s = Surface(road);
+            var length = Vector2.Distance(s.A, s.B);
+            float? first = null, last = null;
+            for (var d = -road.width / 2f; d <= length + road.width / 2f; d += 1f)
+            {
+                if (paved(s.A + s.Along * d)) continue;
+                first ??= d;
+                last = d;
+            }
+
+            return first == null ? ((float, float)?)null : (first.Value, last.Value);
+        }
+
+        /// <summary>The girder's stretch: the open span run <see cref="BridgeBearing"/> onto the paving, within the road surface.</summary>
+        public static (float From, float To) DeckSpan(Road road, (float From, float To) open)
+        {
+            var length = Vector2.Distance(new Vector2(road.x0, road.y0), new Vector2(road.x1, road.y1));
+            return (Mathf.Max(open.From - BridgeBearing, -road.width / 2f), Mathf.Min(open.To + BridgeBearing, length + road.width / 2f));
+        }
+
+        /// <summary>
+        /// Deck under a bridge road where it leaves the paving: a box girder whose top lies just under the road surface
+        /// (both ends on quay-level paving, so the road stays level) and runs onto the paving at each end, solid parapets
+        /// along both edges over the open span only (they would block the approach roads on the paving), wall piers every
+        /// <see cref="PierPitch"/> m down below the sea, and an abutment wall at each end closing the space under the deck
+        /// against the revetment. One merged mesh; walkable.
+        /// </summary>
+        private void BuildBridge(Road road, Func<Vector2, bool> paved)
+        {
+            var open = BridgeSpan(road, paved);
+            if (open == null) return;
+            var (d0, d1) = DeckSpan(road, open.Value);
+            var s = Surface(road);
+            var heading = Mathf.Atan2(s.Along.y, s.Along.x) * Mathf.Rad2Deg;
+            var rotation = ShipCoordinates.HeadingToUnity(heading);
+            var top = YardLayout.QuayLevel - 0.08f;            // under the road (QuayLevel + 0.10) and the paving
+            var bottom = top - GirderDepth;
+            var deckWidth = road.width + 1.2f;
+            var parts = new List<CombineInstance>();
+            void Piece(float along, float across, float y0, float y1, Vector3 size)
+            {
+                var at = s.A + s.Along * along + s.Across * across;
+                parts.Add(new CombineInstance
+                {
+                    mesh = MetricBox.Get(new Vector3(size.x, y1 - y0, size.z)),
+                    transform = Matrix4x4.TRS(ShipCoordinates.YardToUnity(at.x, at.y, (y0 + y1) / 2f), rotation, Vector3.one),
+                });
+            }
+
+            var length = d1 - d0;
+            var mid = (d0 + d1) / 2f;
+            Piece(mid, 0f, bottom, top, new Vector3(length, 0f, deckWidth));
+            var (p0, p1) = open.Value;
+            if (p1 - p0 > 1f)
+            {
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    Piece((p0 + p1) / 2f, side * (road.width / 2f + 0.3f), top, YardLayout.QuayLevel + 1.1f, new Vector3(p1 - p0, 0f, 0.5f));
+                }
+            }
+
+            var piers = Mathf.Max(1, Mathf.RoundToInt(length / PierPitch));
+            for (var k = 1; k < piers; k++)
+            {
+                var d = d0 + length * k / piers;
+                if (!paved(s.A + s.Along * d))
+                {
+                    Piece(d, 0f, YardLayout.SeaLevel - 4f, bottom, new Vector3(2.2f, 0f, road.width * 0.8f));
+                }
+            }
+
+            // Abutments at the paving edges (where the open span starts and ends), under the deck.
+            foreach (var end in new[] { Mathf.Max(p0 - 0.6f, d0 + 0.6f), Mathf.Min(p1 + 0.6f, d1 - 0.6f) })
+            {
+                Piece(end, 0f, YardLayout.SeaLevel - 3f, bottom, new Vector3(1.2f, 0f, deckWidth));
+            }
+
+            var mesh = new Mesh { name = "Bridge", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.CombineMeshes(parts.ToArray(), true, true);
+            var go = new GameObject("Bridge");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = _palette.Get("concrete");
+            HoverTarget.Occluder(go);
+            YardWalkSurface.Mark(go);
         }
 
         private void Strip(string name, Vector3 position, Quaternion rotation, Vector3 size, string paint)

@@ -13,13 +13,17 @@ ADMIN_MENU = '사용자·권한'
 PLAN_MASTER, PLAN_HULL, PLAN_OUTFIT, PLAN_SHORT = '대일정', '중일정 · 선체', '중일정 · 의장·안벽', '소일정 (주간·일일)'
 # Design BOM lives with the drawings; the manufacturing BOM is part of production planning and feeds MRP.
 MBOM_MENU = '제조 BOM (MBOM)'
+# Yard shuttle buses: stops, routes and fleet. Every signed-in user reads the joined network (SIGNED_IN).
+SHUTTLE_MENU = '야드 셔틀'
+# Shared road network and the access connectors of facilities and stops (spatial.py, docs/spatial-routing.md).
+SPATIAL_MENU = '도로망·공간'
 MODULES = {
     '업무 홈': [HOME],
     '계획': [PLAN_MASTER, PLAN_HULL, PLAN_OUTFIT, PLAN_SHORT, MBOM_MENU, '자재 소요계획 (MRP)'],
     '실행': ['구매·입고', '자재 출고', '강재 추적', '작업지시·실적', '블록 조립·공수', '블록 이동'],
     '의장': ['의장관리'],
     '진척·품질': ['생산 진척', '물량·공수 진척', '품질 검사'],
-    '관리': ['기준정보', '설계 도면', '형상·배치', ADMIN_MENU],
+    '관리': ['기준정보', '설계 도면', '형상·배치', SPATIAL_MENU, SHUTTLE_MENU, ADMIN_MENU],
 }
 # Former menu names → the menus that took over their views (group permissions are carried over on start).
 MENU_RENAMES = {
@@ -101,6 +105,12 @@ VIEWS = {
               ['erection_timeline', None, '탑재 순서(트윈)'], ['crane_rails', 'crane_rails', '크레인 레일'],
               ['crane_kinematics', 'crane_kinematics', '크레인 붐 제원'], ['crane_load_charts', 'crane_load_charts', '크레인 정격하중표'],
               ['crane_lifts', 'crane_lifts', '크레인 인양 지점']],
+    SPATIAL_MENU: [['road_links', 'road_links', '도로 구간(통행 제한·일방통행)'], ['road_nodes', 'road_nodes', '도로 노드'],
+                   ['road_access', 'road_access', '시설·정류장 출입 연결']],
+    SHUTTLE_MENU: [['shuttle_routes', 'shuttle_routes', '노선·시간표'],
+                   ['shuttle_route_stops', 'shuttle_route_stops', '노선별 정류장 순서·구간 경로'],
+                   ['shuttle_stops', 'shuttle_stops', '정류장'], ['shuttle_vehicles', 'shuttle_vehicles', '셔틀 차량'],
+                   ['shuttle_vehicle_plans', 'shuttle_vehicle_plans', '차량 운행 계획(첫 출발·회차)']],
     ADMIN_MENU: [['accounts', 'accounts', '사용자'], ['user_groups', 'user_groups', '그룹'],
                  ['group_permissions', None, '메뉴 권한'], ['audit_log', None, '감사 이력'],
                  ['login_events', None, '로그인 이력']],
@@ -114,10 +124,13 @@ EXTRA_ACTIONS = {
     '설계 도면': ['ebom_publish'],
     '블록 이동': ['confirm'],
     '품질 검사': ['ncr_close', 'punch_close'],
+    SPATIAL_MENU: ['road_node_remove', 'road_link_remove', 'road_access_remove'],
     ADMIN_MENU: ['account_update', 'account_password_reset', 'group_permissions_bulk'],
 }
 # Reference lists every signed-in user can read: they label rows and drive the hull filter.
 COMMON = ['hulls', 'blocks', 'locations', 'equipment', 'materials', 'centers', 'activities']
+# Routes every signed-in user may read but that pages do not preload (the portal shuttle page, the twin).
+SIGNED_IN = ['shuttle_network', 'spatial_network', 'shuttle_schedule']
 # Views computed in the browser from other routes.
 DERIVED = {
     'progress': ['activities'],
@@ -167,12 +180,15 @@ REFS = {'hull': 'hulls', 'block': 'blocks', 'location': 'locations', 'destinatio
         'from_point': 'shift_points', 'to_point': 'shift_points', 'work': 'outfit_works', 'predecessor_work': 'outfit_works',
         'drawing_revision': 'drawing_revisions', 'base_ebom': 'ebom_revisions', 'ebom': 'ebom_revisions',
         'base_mbom': 'mbom_revisions', 'mbom': 'mbom_revisions', 'op': 'mbom_ops', 'ebom_item': 'ebom_items',
-        'input': 'mbom_inputs', 'outfit_order': 'outfit_orders', 'outfit_installation': 'outfit_installations'}
+        'input': 'mbom_inputs', 'outfit_order': 'outfit_orders', 'outfit_installation': 'outfit_installations',
+        'route': 'shuttle_routes', 'stop': 'shuttle_stops', 'from_node': 'road_nodes', 'to_node': 'road_nodes', 'node': 'road_nodes',
+        'vehicle': 'shuttle_vehicles', 'start_stop': 'shuttle_stops'}
 # Actions whose `id` field picks an existing document.
 ID_SOURCES = {'outfit_conditions': 'outfit_works', 'outfit_item_links': 'outfitting_items', 'shift_point_positions': 'shift_points', 'forecast': 'activities', 'results': 'orders', 'confirm': 'moves', 'milestone_update': 'hull_milestones',
               'ncr_close': 'ncrs', 'punch_close': 'punch_items', 'account_update': 'accounts',
               'account_password_reset': 'accounts', 'ebom_publish': 'ebom_revisions', 'mbom_publish': 'mbom_revisions',
-              'bom_adjustment_close': 'bom_adjustments'}
+              'bom_adjustment_close': 'bom_adjustments', 'road_node_remove': 'road_nodes', 'road_link_remove': 'road_links',
+              'road_access_remove': 'road_access'}
 HOME_ROUTES = ['mrp', 'purchase_requests', 'purchase_orders', 'orders', 'moves', 'ncrs', 'punch_items',
                'erection_schedule', 'requirements', 'hull_overview', 'outfit_works', 'ebom_revisions', 'mbom_revisions',
                'bom_adjustments', 'drawing_revisions']
