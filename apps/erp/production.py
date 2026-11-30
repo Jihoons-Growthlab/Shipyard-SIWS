@@ -68,6 +68,24 @@ def erected(db, block, as_of=None):
     return row['erect_day'] if row and row['inspection'] == '합격' else None
 
 
+def erected_days(db):
+    """erected() for every block in one query: block → day of its latest record if that record passed."""
+    days = {}
+    for row in db.execute('''SELECT block, inspection, erect_day FROM erection_records WHERE erect_day<=?
+            ORDER BY block, recorded_at DESC, id DESC''', ('9999-12-31',)):
+        if row['block'] not in days:
+            days[row['block']] = row['erect_day'] if row['inspection'] == '합격' else None
+    return days
+
+
+def first_per(rows, key):
+    """First row per key from rows already ordered the way a per-key `... LIMIT 1` query orders them."""
+    out = {}
+    for row in rows:
+        out.setdefault(row[key], row)
+    return out
+
+
 def complete_stage(db, stage, day, require):
     stages = stage_rows(db, stage['block'])
     index = ASSEMBLY_STAGES.index(stage['assembly_stage'])
@@ -176,6 +194,38 @@ def blockers(db, block, plan):
         if not check or check['recorded_at'] < revision['recorded_at']:
             out.append(f'최신 도면 {revision["drawing_no"]} {revision["revision"]} 출도 확인 필요')
     return out
+
+
+def prepare_blockers(db):
+    """blockers() for many blocks: each lookup is read once, then checked in memory."""
+    stages = {}
+    for row in db.execute('SELECT * FROM block_stages'):
+        stages.setdefault(row['block'], {})[row['assembly_stage']] = row
+    items = {row[0]: row[1] for row in db.execute('''SELECT i.block, COUNT(*) FROM outfitting_items i
+        WHERE i.block IS NOT NULL AND i.outfit_stage='선행의장'
+        AND NOT EXISTS (SELECT 1 FROM outfitting_events e WHERE e.item=i.id AND e.event IN ('설치','검사 완료'))
+        GROUP BY i.block''')}
+    revisions = first_per(db.execute('''SELECT * FROM drawing_revisions WHERE block IS NOT NULL
+        ORDER BY block, recorded_at DESC, id DESC'''), 'block')
+    checks = first_per(db.execute('''SELECT block, recorded_at FROM block_gate_checks WHERE gate='도면 출도'
+        AND verdict='확인' ORDER BY block, recorded_at DESC'''), 'block')
+
+    def check(block, plan):
+        out = []
+        rows = stages.get(block['id'], {})
+        pending = [name for name in PRE_ERECTION if name in rows and not rows[name]['actual']]
+        if pending:
+            out.append('조립 단계 미완료 ' + ', '.join(pending))
+        if items.get(block['id']):
+            out.append(f'선행의장품 미설치 {items[block["id"]]}건')
+        revision, approved = revisions.get(block['id']), checks.get(block['id'])
+        if revision and (not approved or approved['recorded_at'] < revision['recorded_at']):
+            out.append(f'최신 도면 {revision["drawing_no"]} {revision["revision"]} 출도 확인 필요')
+        return out
+    return check
+
+
+blockers.prepare = prepare_blockers
 
 
 def milestone_gate(db, hull, milestone, as_of, require):

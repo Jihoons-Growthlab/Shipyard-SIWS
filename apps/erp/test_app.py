@@ -635,30 +635,40 @@ class ShipYardTest(unittest.TestCase):
         # The schedule reads its lookups once: same answers as the per-block helpers, SQL count independent of blocks.
         with closing(app.connect()) as db:
             blocks = [row['id'] for row in db.execute('SELECT id FROM blocks')]
-            erected = app.resources.erected_days(db)
+            erected = app.production.erected_days(db)
             self.assertEqual({b: erected.get(b) for b in blocks}, {b: app.production.erected(db, b) for b in blocks})
             booked_on = app.resources.booking_check(db)
             days = [(forecast + timedelta(days=n)).isoformat() for n in (-30, 0, 30, 31)]
             for hull in ('H101', 'H102'):
                 for day in days:
                     self.assertEqual(booked_on('DOCK', hull, day), bool(app.resources.booked(db, 'DOCK', hull, day)))
-        def schedule_statements():
+            # Every readiness check's batch version gives the per-block answer for every block.
+            plans = {row['block']: row for row in db.execute('SELECT * FROM erection_plans')}
+            for check in app.shipbuilding.EXTRA_BLOCKERS:
+                batch = check.prepare(db)
+                for block in db.execute('SELECT * FROM blocks').fetchall():
+                    self.assertEqual(batch(block, plans.get(block['id'])), check(db, block, plans.get(block['id'])))
+        def statements(route):
             with closing(app.connect()) as db:
                 if not hasattr(db, 'set_trace_callback'):
-                    return None, {}
-                statements = []
-                db.set_trace_callback(statements.append)
-                rows = {row['block']: row for row in app.resources.erection_schedule(db)}
-                return len(statements), rows
-        before, schedule = schedule_statements()
+                    return None, []
+                sql = []
+                db.set_trace_callback(sql.append)
+                rows = app.read(db, route)
+                return len(sql), rows
+        routes = ('erection_schedule', 'block_readiness', 'outfit_conditions', 'outfit_orders')
+        before = {route: statements(route) for route in routes}
+        schedule = {row['block']: row for row in before['erection_schedule'][1]}
         self.assertEqual(schedule.get('B201', {}).get('planning_status', '탑재 완료'), '탑재 완료')
         for n in range(5):
             self.api('blocks', {'id': f'B30{n}', 'hull': 'H101', 'location': 'SHOP'})
             self.api('erection_plans', {**plan, 'block': f'B30{n}'})
-        after, schedule = schedule_statements()
-        if before is not None:
-            self.assertEqual(len(schedule), 8)
-            self.assertEqual(after, before)
+        # SQL count must not grow with the number of blocks (the old per-block lookups did: N+1).
+        for route in routes:
+            count, _ = statements(route)
+            if count is not None:
+                self.assertGreater(count, 0, route)
+                self.assertEqual(count, before[route][0], route)
 
     def test_steel_heat_lots_returns_and_rollup(self):
         today = date.today().isoformat()
@@ -1063,6 +1073,26 @@ class BomFlowTest(unittest.TestCase):
                            planned_mh=40, baseline=pe['baseline'], forecast=pe['forecast'])
         self.rejects('work_logs', 'MBOM 투입품', id='', block_stage=stage, work_day=date.today().isoformat(), manhours=8,
                      progress_pct=100, contractor='', note='')
+
+
+@unittest.skipUnless(os.environ.get('SHIPYARD_TEST_POSTGRES_URL'), 'PostgreSQL connection pool needs a test server')
+class PostgresPoolTest(unittest.TestCase):
+    def test_read_settings_do_not_leak_into_the_next_request(self):
+        url = os.environ['SHIPYARD_TEST_POSTGRES_URL']
+        pool = storage.pool(url)
+        pool.resize(1, 1)  # the same physical connection serves both requests
+        self.addCleanup(pool.resize, 1, int(os.environ.get('SHIPYARD_DB_POOL_SIZE', '8')))
+        db = storage.Postgres(url, pooled=True)
+        backend = db.connection.info.backend_pid
+        storage.begin_read(db)
+        with self.assertRaises(storage.psycopg.errors.ReadOnlySqlTransaction):
+            db.execute('CREATE TEMP TABLE pool_probe(i int) ON COMMIT DROP')
+        db.connection.rollback()
+        db.close()
+        with closing(storage.Postgres(url, pooled=True)) as db, db:
+            self.assertEqual(db.connection.info.backend_pid, backend)
+            db.execute('CREATE TEMP TABLE pool_probe(i int) ON COMMIT DROP')
+
 
 if __name__ == '__main__':
     unittest.main()

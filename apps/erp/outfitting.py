@@ -100,6 +100,57 @@ def installation_blockers(db, work, as_of):
     return messages
 
 
+def all_quantities(db):
+    """quantities() for every order in one query. Every order is grouped, so an order without installations gets
+    the database's own COALESCE zero (0.0 on PostgreSQL, 0 on SQLite) exactly as the per-order query returns."""
+    return {row['outfit_order']: (round(row['installed'], 3), round(row['accepted'], 3), row['actual_mh'])
+            for row in db.execute(f'''SELECT o.id AS outfit_order, COALESCE(SUM(p.installed_qty),0) AS installed,
+                COALESCE(SUM(CASE WHEN p.inspection='합격' THEN p.installed_qty ELSE 0 END),0) AS accepted,
+                COALESCE(SUM(p.manhours),0) AS actual_mh
+                FROM outfit_orders o LEFT JOIN ({INSTALLATIONS}) AS p ON p.outfit_order=o.id GROUP BY o.id''')}
+
+
+def all_installation_blockers(db, as_of):
+    """installation_blockers() for every outfit condition: each lookup is read once, then checked in memory."""
+    conditions = {row['id']: row for row in db.execute('SELECT * FROM outfit_conditions')}
+    works = {row['id']: row for row in db.execute('SELECT * FROM outfit_works')}
+    launched = {row['hull'] for row in db.execute(
+        "SELECT hull FROM hull_milestones WHERE milestone='진수' AND actual<=?", (as_of,))}
+    moves = {}
+    for row in db.execute('''SELECT q.hull, q.shift_purpose, b.quay FROM quay_shifts q LEFT JOIN berths b ON b.id=q.to_point
+            WHERE q.actual_day<=? ORDER BY q.hull, q.actual_day DESC, q.id DESC''', (as_of,)):
+        moves.setdefault(row['hull'], row)
+    returned = {row['hull'] for row in db.execute(
+        "SELECT hull FROM quay_shifts WHERE shift_purpose='시운전 귀항' AND actual_day<=?", (as_of,))}
+    stages = {row['id']: row for row in db.execute('SELECT * FROM block_stages')}
+    materials = {}
+    for row in db.execute('''SELECT l.work, r.id, r.material, r.qty, m.unit,
+            COALESCE((SELECT SUM(i.qty) FROM issues i WHERE i.requirement=r.id AND i.day<=?),0) AS issued_qty
+            FROM outfit_materials l JOIN requirements r ON r.id=l.requirement JOIN materials m ON m.id=r.material
+            ORDER BY l.work, r.id''', (as_of,)):
+        materials.setdefault(row['work'], []).append(row)
+
+    def check(work):
+        condition, target, messages = conditions.get(work), works.get(work), []
+        if target and target['work_phase'] in SHORE_PHASES:
+            move = moves.get(target['hull'])
+            if target['hull'] not in launched:
+                messages.append('진수 실적 확인 필요')
+            if not move or not move['quay'] or (target['work_area'] and move['quay'] != target['work_area']):
+                messages.append('작업 안벽 접안 실적 확인 필요')
+            if target['work_phase'] == RETURN_PHASE and target['hull'] not in returned:
+                messages.append('시운전 귀항 실적 확인 필요')
+        if condition and condition['block_stage']:
+            stage = stages[condition['block_stage']]
+            if not stage['actual'] or stage['actual'] > as_of:
+                messages.append('조립 단계 미완료 · ' + stage['assembly_stage'])
+        for row in materials.get(work, ()):
+            if row['issued_qty'] < row['qty']:
+                messages.append(f"자재 미출고 · {row['material']} {row['qty'] - row['issued_qty']}{row['unit']} ({row['id']})")
+        return messages
+    return check
+
+
 def milestone_gate(db, hull, milestone, as_of, require):
     phases = {'시운전': ('안벽 의장', '시운전 준비'), '인도': (RETURN_PHASE,)}.get(milestone)
     if not phases:
@@ -137,6 +188,19 @@ def erection_blockers(db, block, plan):
             for row in db.execute('''SELECT w.id,w.outfit_trade FROM outfit_conditions c JOIN outfit_works w ON w.id=c.id
                 LEFT JOIN outfit_orders o ON o.work=w.id WHERE w.block=? AND c.erection_required='필수'
                 AND (o.id IS NULL OR w.work_status<>'완료') ORDER BY w.id''', (block['id'],))]
+
+
+def prepare_erection_blockers(db):
+    """erection_blockers() for many blocks from one query, keeping each block's work order."""
+    found = {}
+    for row in db.execute('''SELECT w.block,w.id,w.outfit_trade FROM outfit_conditions c JOIN outfit_works w ON w.id=c.id
+            LEFT JOIN outfit_orders o ON o.work=w.id WHERE w.block IS NOT NULL AND c.erection_required='필수'
+            AND (o.id IS NULL OR w.work_status<>'완료') ORDER BY w.id'''):
+        found.setdefault(row['block'], []).append(f"탑재 전 필수 의장 검사 미완료 · {row['id']} {row['outfit_trade']}")
+    return lambda block, plan: list(found.get(block['id'], ()))
+
+
+erection_blockers.prepare = prepare_erection_blockers
 
 
 def read_materials(db):
@@ -237,7 +301,8 @@ def read(db, route):
     if route == 'outfit_materials':
         return read_materials(db)
     if route == 'outfit_conditions':
-        return [{**dict(row), 'installation_blockers': installation_blockers(db, row['id'], date.today().isoformat())}
+        blockers_of = all_installation_blockers(db, date.today().isoformat())
+        return [{**dict(row), 'installation_blockers': blockers_of(row['id'])}
                 for row in db.execute('''SELECT c.*,w.hull,w.block,s.assembly_stage,s.actual AS assembly_completed_day
                     FROM outfit_conditions c JOIN outfit_works w ON w.id=c.id
                     LEFT JOIN block_stages s ON s.id=c.block_stage ORDER BY c.id''')]
@@ -248,10 +313,10 @@ def read(db, route):
             FROM outfit_inspections q JOIN outfit_installations i ON i.id=q.outfit_installation
             JOIN outfit_orders o ON o.id=i.outfit_order JOIN outfit_works w ON w.id=o.work
             ORDER BY q.inspect_day,q.id''')]
-    rows = []
+    rows, totals = [], all_quantities(db)
     for row in db.execute('''SELECT o.*, w.hull,w.block,w.outfit_zone,w.outfit_trade,w.work_phase,w.work_area,
         w.start_day,w.end_day,w.planned_mh,w.progress_pct,w.work_status
         FROM outfit_orders o JOIN outfit_works w ON w.id=o.work ORDER BY o.id'''):
-        installed, accepted, mh = quantities(db, row['id'])
+        installed, accepted, mh = totals[row['id']]
         rows.append({**dict(row), 'installed_qty': installed, 'accepted_qty': accepted, 'actual_mh': mh})
     return rows

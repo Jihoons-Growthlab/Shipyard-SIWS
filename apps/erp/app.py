@@ -118,7 +118,7 @@ STORE = cache.MemoryStore()
 
 def connect():
     if DATABASE_URL:
-        return storage.Postgres(DATABASE_URL)
+        return storage.Postgres(DATABASE_URL, pooled=True)
     db = sqlite3.connect(DATABASE)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys = ON')

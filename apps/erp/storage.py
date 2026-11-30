@@ -2,10 +2,17 @@
 
 import sqlite3
 
+import os
+import threading
+
 try:
     import psycopg
 except ImportError:
     psycopg = None
+try:
+    from psycopg_pool import ConnectionPool
+except ImportError:
+    ConnectionPool = None
 
 INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
 DATABASE_ERRORS = (sqlite3.OperationalError,)
@@ -26,11 +33,27 @@ def postgres_row(cursor):
     return lambda values: Row(zip(columns, values))
 
 
+_POOLS, _POOLS_LOCK = {}, threading.Lock()
+
+
+def pool(url):
+    """One connection pool per database URL. Opening a connection to a remote server costs several round trips
+    (~185 ms over the tailnet), so the server reuses connections; every one is checked before it is handed out."""
+    with _POOLS_LOCK:
+        if url not in _POOLS:
+            _POOLS[url] = ConnectionPool(url, min_size=1, max_size=int(os.environ.get('SHIPYARD_DB_POOL_SIZE', '8')),
+                                         kwargs={'row_factory': postgres_row, 'connect_timeout': 5},
+                                         check=ConnectionPool.check_connection, name='shipyard', open=True)
+        return _POOLS[url]
+
+
 class Postgres:
-    def __init__(self, url):
+    def __init__(self, url, pooled=False):
         if psycopg is None:
             raise RuntimeError('PostgreSQL에는 psycopg가 필요합니다. requirements.txt를 설치하세요.')
-        self.connection = psycopg.connect(url, row_factory=postgres_row, connect_timeout=5)
+        self.pool = pool(url) if pooled and ConnectionPool else None
+        self.connection = self.pool.getconn() if self.pool else psycopg.connect(url, row_factory=postgres_row,
+                                                                                 connect_timeout=5)
 
     def execute(self, sql, parameters=()):
         return self.connection.execute(sql.replace('?', '%s'), parameters or None)
@@ -41,7 +64,13 @@ class Postgres:
                 self.execute(statement)
 
     def close(self):
-        self.connection.close()
+        if self.pool:
+            if not self.connection.closed and self.connection.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+                self.connection.isolation_level = self.connection.read_only = None
+            # The pool rolls back anything left open and discards a broken connection.
+            self.pool.putconn(self.connection)
+        else:
+            self.connection.close()
 
     def __enter__(self):
         return self
@@ -63,7 +92,10 @@ def begin_write(db):
 
 def begin_read(db):
     if isinstance(db, Postgres):
-        db.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        # Sent with BEGIN itself (BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY): one round trip fewer than a
+        # separate SET TRANSACTION. close() puts the connection back to its defaults before it is reused.
+        db.connection.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        db.connection.read_only = True
     else:
         db.execute('BEGIN')
 
