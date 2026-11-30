@@ -1,5 +1,7 @@
 # SIWS 인프라 현황
 
+> **2026-11-30 구성 변경.** 이 문서는 모든 서비스가 Mac 한 대에 있던 2026-11-28의 조사 기록이다. 지금은 PostgreSQL·InfluxDB·Ollama가 Tailscale로 연결된 서버 PC에, ERP·Portal·도우미·Unity와 Redis(`tools/dev redis`)가 Mac에 있고, ERP는 DB 연결 풀을 쓴다. 현재 구성은 [데이터·추론 서버 분리](../development.md#데이터추론-서버-분리)와 [인프라](../apps/infrastructure.md), 측정은 [성능 측정](../benchmarks.md)을 기준으로 한다. 아래의 포트·프로세스 표는 당시 실측이다.
+
 2026-11-28 16:53 KST부터 Mac에서 읽기 전용으로 조사했다. 기준 작업 폴더는 저장소 루트, 브랜치는 `integration/monorepo`, HEAD는 `3de488d`다. 조사 시 작업 트리에 기존 변경이 있었다. 이 문서의 소스 근거는 관측 당시 파일이며, 이미 떠 있는 Python 프로세스에 해당 파일의 최신 변경이 모두 로드됐는지는 별도 확인이 필요하다.
 
 | 읽을 문서 | 내용 |
