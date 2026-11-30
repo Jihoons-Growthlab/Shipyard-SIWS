@@ -632,6 +632,33 @@ class ShipYardTest(unittest.TestCase):
         launch = self.api('hull_milestones', {'hull': 'H101', 'milestone': '진수', 'baseline': today.isoformat(),
                                               'forecast': today.isoformat(), 'reason': ''})['id']
         self.api('milestone_update', {**keel, 'id': launch}, 400)
+        # The schedule reads its lookups once: same answers as the per-block helpers, SQL count independent of blocks.
+        with closing(app.connect()) as db:
+            blocks = [row['id'] for row in db.execute('SELECT id FROM blocks')]
+            erected = app.resources.erected_days(db)
+            self.assertEqual({b: erected.get(b) for b in blocks}, {b: app.production.erected(db, b) for b in blocks})
+            booked_on = app.resources.booking_check(db)
+            days = [(forecast + timedelta(days=n)).isoformat() for n in (-30, 0, 30, 31)]
+            for hull in ('H101', 'H102'):
+                for day in days:
+                    self.assertEqual(booked_on('DOCK', hull, day), bool(app.resources.booked(db, 'DOCK', hull, day)))
+        def schedule_statements():
+            with closing(app.connect()) as db:
+                if not hasattr(db, 'set_trace_callback'):
+                    return None, {}
+                statements = []
+                db.set_trace_callback(statements.append)
+                rows = {row['block']: row for row in app.resources.erection_schedule(db)}
+                return len(statements), rows
+        before, schedule = schedule_statements()
+        self.assertEqual(schedule.get('B201', {}).get('planning_status', '탑재 완료'), '탑재 완료')
+        for n in range(5):
+            self.api('blocks', {'id': f'B30{n}', 'hull': 'H101', 'location': 'SHOP'})
+            self.api('erection_plans', {**plan, 'block': f'B30{n}'})
+        after, schedule = schedule_statements()
+        if before is not None:
+            self.assertEqual(len(schedule), 8)
+            self.assertEqual(after, before)
 
     def test_steel_heat_lots_returns_and_rollup(self):
         today = date.today().isoformat()

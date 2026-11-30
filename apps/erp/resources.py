@@ -143,8 +143,28 @@ def blockers(db, block, plan):
     return out
 
 
+def erected_days(db):
+    """production.erected() for every block in one query: block → day of its latest record if that record passed."""
+    days = {}
+    for row in db.execute('''SELECT block, inspection, erect_day FROM erection_records WHERE erect_day<=?
+            ORDER BY block, recorded_at DESC, id DESC''', ('9999-12-31',)):
+        if row['block'] not in days:
+            days[row['block']] = row['erect_day'] if row['inspection'] == '합격' else None
+    return days
+
+
+def booking_check(db):
+    """booked() for many days from one read of dock_bookings."""
+    spans = {}
+    for row in db.execute('SELECT dock, hull, start_day, end_day FROM dock_bookings'):
+        spans.setdefault((row['dock'], row['hull']), []).append((row['start_day'], row['end_day']))
+    return lambda dock, hull, day: any(start <= day <= end for start, end in spans.get((dock, hull), ()))
+
+
 def erection_schedule(db):
+    # Every lookup is read once up front: one query per block cost ~1,500 round trips, 43 s against a remote DB.
     closed = holidays(db)
+    erected, booked_on = erected_days(db), booking_check(db)
     plans = {row['block']: dict(row) for row in db.execute('''SELECT p.*, b.hull, d.weight_t, l.kind
         FROM erection_plans p JOIN blocks b ON b.id=p.block JOIN locations l ON l.id=p.destination
         LEFT JOIN block_details d ON d.block=p.block''')}
@@ -164,7 +184,7 @@ def erection_schedule(db):
         pending.remove(key)
         plan, prior = plans[key], sorted(links.get(key, ()))
         crane = day = None
-        done = production.erected(db, key)
+        done = erected.get(key)
         options = [item for item in station_cranes.get(plan['destination'], [])
                    if plan['weight_t'] is not None and item[0] >= plan['weight_t']]
         if done:
@@ -179,7 +199,7 @@ def erection_schedule(db):
             status = '크레인 배정'
             if any(scheduled[p] > day for p in prior):
                 status = '선행 블록보다 먼저 배정'
-            elif plan['kind'] == '도크' and not booked(db, plan['destination'], plan['hull'], planned_day):
+            elif plan['kind'] == '도크' and not booked_on(plan['destination'], plan['hull'], planned_day):
                 status = '도크 예약 범위 밖'
         elif plan['weight_t'] is None:
             status = '블록 중량 미등록'
@@ -197,7 +217,7 @@ def erection_schedule(db):
             crane = next(item[1] for item in options if (item[1], day) not in busy)
             busy.add((crane, day))
             status = '일정 제안'
-            if plan['kind'] == '도크' and not booked(db, plan['destination'], plan['hull'], day.isoformat()):
+            if plan['kind'] == '도크' and not booked_on(plan['destination'], plan['hull'], day.isoformat()):
                 status = '도크 예약 범위 밖'
         scheduled[key] = day
         rows.append({'block': key, 'hull': plan['hull'], 'destination': plan['destination'],
