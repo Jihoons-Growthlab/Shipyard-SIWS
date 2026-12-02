@@ -259,6 +259,83 @@ namespace ShipyardTwin.Tests
             Assert.IsTrue(_rig.SetWalking(false));
         }
 
+        [UnityTest]
+        public IEnumerator WalkStart_PickedPointStartsThereAndNeverFallsBackToTheDock()
+        {
+            // A walkable spot: where the 걸어보기 shortcut lands from this map view.
+            Assert.IsTrue(_rig.SetWalking(true));
+            var root = GameObject.Find(WalkWorkerView.BodyRootName).transform;
+            var spot = root.position;
+            Assert.IsTrue(_rig.SetWalking(false));
+            yield return null;
+
+            // Far outside the yard: the picked start fails and nothing moves; the shortcut keeps its dock fallback.
+            var outside = spot + new Vector3(5000f, 0f, 5000f);
+            Assert.IsFalse(YardWalking.TryFindStart(outside, _rig.WalkHeading, out _), "No walk surface there.");
+            Assert.IsFalse(_rig.TryWalkFrom(outside), "A picked point without ground does not start anywhere else.");
+            Assert.IsFalse(_rig.IsWalking);
+            _rig.WalkStart = outside;
+            Assert.IsTrue(_rig.SetWalking(true), "Direct callers keep the fallback near the dock.");
+            Assert.IsNull(_rig.WalkStart, "Used once.");
+            Assert.IsTrue(_rig.SetWalking(false));
+            yield return null;
+
+            // A pointer on the water beside walkable ground: the search alone would reach the shore, the picker does not.
+            var water = new Vector3(spot.x + 2f, YardLayout.SeaLevel, spot.z);
+            Assert.IsTrue(YardWalking.TryFindStart(water, _rig.WalkHeading, out _), "Walkable ground within the pick search.");
+            Assert.IsFalse(WalkStartPicker.StartFromHit(water, _rig.WalkHeading, out _), "A click on the water is not a start.");
+            Assert.IsTrue(WalkStartPicker.StartFromHit(spot, _rig.WalkHeading, out _), "A click on the ground is.");
+
+            // A valid pick starts exactly where the picker's preview put it.
+            Assert.IsTrue(YardWalking.TryFindStart(spot, _rig.WalkHeading, out var preview));
+            Assert.IsTrue(_rig.TryWalkFrom(spot));
+            Assert.IsTrue(_rig.IsWalking);
+            Assert.That(Vector3.Distance(root.position, preview), Is.LessThan(0.01f), "The walk starts at the previewed point.");
+            Assert.IsFalse(_rig.TryWalkFrom(spot), "Not while already walking.");
+            Assert.IsTrue(_rig.SetWalking(false));
+        }
+
+        [UnityTest]
+        public IEnumerator WalkStartPicker_ReleaseOverTheDashboardDoesNotStartAWalk()
+        {
+            var picker = Object.FindFirstObjectByType<WalkStartPicker>();
+            Assert.IsNotNull(picker);
+            var button = picker.GetComponent<UIDocument>().rootVisualElement.Q<Button>("nav-walk");
+            Assert.IsNotNull(button);
+            yield return null;
+            Press(button);
+            Assert.IsTrue(picker.Picking, "Pressing 걸어보기 on the map asks for a start point.");
+            Assert.IsFalse(_rig.IsWalking);
+            yield return null;
+
+            Vector2? overUi = null;
+            for (var y = Screen.height - 4; y > 0 && overUi == null; y -= 12)
+            for (var x = Screen.width - 4; x > 0 && overUi == null; x -= 12)
+                if (DashboardShellView.IsScreenPointOverUi(new Vector2(x, y))) overUi = new Vector2(x, y);
+            Assert.IsTrue(overUi.HasValue, "The dashboard covers part of the screen.");
+            picker.PickAt(overUi.Value);
+            Assert.IsFalse(_rig.IsWalking, "A release over the dashboard is not a map click.");
+            Assert.IsTrue(picker.Picking, "Still picking.");
+
+            Press(button);
+            Assert.IsFalse(picker.Picking, "The button again cancels.");
+            Assert.IsFalse(_rig.IsWalking);
+        }
+
+        private static void Press(Button button)
+        {
+            using (var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, button = 0 }))
+            {
+                down.target = button;
+                button.SendEvent(down);
+            }
+            using (var up = PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, button = 0 }))
+            {
+                up.target = button;
+                button.SendEvent(up);
+            }
+        }
+
         private static void Submit(Button button)
         {
             using var submit = NavigationSubmitEvent.GetPooled();

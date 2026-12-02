@@ -10,7 +10,8 @@ namespace ShipyardTwin
     /// in a Joseon satire look (appearance only; it never touches the ERP account, its rights or titles):
     /// <list type="bullet">
     /// <item><see cref="WalkAvatar.Worker"/> (사원): the common 사원 model — headband, ragged beige hemp clothes, tired
-    /// face — standing, walking and running (<see cref="StaffPreset"/>).</item>
+    /// face, with a hard hat, reflective vest bands, gloves and work boots — standing, walking and running
+    /// (<see cref="StaffPreset"/>).</item>
     /// <item><see cref="WalkAvatar.Steward"/> (관리자): rides on a crawling 사원 and dangles a coin in front of him
     /// (<see cref="ManagerRidePreset"/>).</item>
     /// <item><see cref="WalkAvatar.Master"/> (임원): two 사원 pull a cart, a 관리자 runs alongside cracking a whip in the

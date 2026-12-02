@@ -9,6 +9,12 @@ namespace ShipyardTwin
         private const float Radius = 0.26f, StepUp = 0.45f, StepDown = 0.6f;
         private static readonly float[] SpawnRings = { 0f, 6f, 14f, 28f, 50f, 80f, 120f, 180f, 260f };
 
+        /// <summary>
+        /// Rings searched around a point the user picked (metres): the click itself or walkable ground close to it (a
+        /// click on a dock wall, a crane leg or a small roof), never a far-away spot the user did not point at.
+        /// </summary>
+        internal static readonly float[] PickRings = { 0f, 1.5f, 3f, 5f, 8f, 13f, 20f };
+
         private Vector3 _feet;
         private float _yaw, _pitch;
         private float _bodyRadius = Radius, _tail;
@@ -16,20 +22,49 @@ namespace ShipyardTwin
         public float Yaw => _yaw;
         public float Pitch => _pitch;
 
+        /// <summary>
+        /// Starts near <paramref name="preferred"/> (up to 260 m away), else near <paramref name="fallback"/> (the dock):
+        /// the 걸어보기 shortcut from the current map view and direct callers.
+        /// </summary>
         public bool TryBegin(Vector3 preferred, Vector3 fallback, float heading)
         {
             // Geometry is built by scripts and may not have been published to Physics yet.
             Physics.SyncTransforms();
             var target = preferred;
-            if (!TryFindSpawn(target, heading, out _feet))
+            if (!TryFindSpawn(target, heading, SpawnRings, 16, out _feet))
             {
                 target = fallback;
-                if (!TryFindSpawn(target, heading, out _feet)) return false;
+                if (!TryFindSpawn(target, heading, SpawnRings, 16, out _feet)) return false;
             }
+            Face(target, heading);
+            return true;
+        }
+
+        /// <summary>
+        /// Starts at a picked point only: the same ground and clearance tests as <see cref="TryBegin"/>, searched within
+        /// <see cref="PickRings"/>, and no fallback. False (nothing changes) when there is no room there.
+        /// </summary>
+        public bool TryBeginAt(Vector3 picked, float heading)
+        {
+            Physics.SyncTransforms();
+            if (!TryFindStart(picked, heading, out var feet)) return false;
+            _feet = feet;
+            Face(picked, heading);
+            return true;
+        }
+
+        /// <summary>
+        /// Where a walk picked at <paramref name="near"/> would start (what the start picker previews): walkable yard
+        /// ground with room for the body and a step in both axes, within <see cref="PickRings"/>.
+        /// </summary>
+        public static bool TryFindStart(Vector3 near, float heading, out Vector3 ground) =>
+            TryFindSpawn(near, heading, PickRings, 8, out ground);
+
+        private void Face(Vector3 target, float heading)
+        {
             var toward = new Vector2(target.x - _feet.x, target.z - _feet.z);
             _yaw = toward.sqrMagnitude > 1f ? Mathf.Atan2(toward.x, toward.y) * Mathf.Rad2Deg : heading;
             _pitch = 18f;
-            return true;
         }
 
         /// <summary>
@@ -95,12 +130,12 @@ namespace ShipyardTwin
                    HasRoom(ground, radius, 0.12f, Vector3.zero);
         }
 
-        private static bool TryFindSpawn(Vector3 near, float heading, out Vector3 ground)
+        private static bool TryFindSpawn(Vector3 near, float heading, float[] rings, int around, out Vector3 ground)
         {
             var origin = new Vector3(near.x, YardLayout.QuayLevel + 155f, near.z);
-            foreach (var radius in SpawnRings)
+            foreach (var radius in rings)
             {
-                var directions = radius == 0f ? 1 : 16;
+                var directions = radius == 0f ? 1 : around;
                 for (var i = 0; i < directions; i++)
                 {
                     var offset = Quaternion.Euler(0f, heading + 180f + i * 360f / directions, 0f) * Vector3.forward * radius;

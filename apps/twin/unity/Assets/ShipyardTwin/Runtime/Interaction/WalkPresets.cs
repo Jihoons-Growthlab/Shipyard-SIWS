@@ -442,7 +442,10 @@ namespace ShipyardTwin
         }
     }
 
-    /// <summary>사원: the common 사원 model on its own — idle, walk and run.</summary>
+    /// <summary>
+    /// 사원: the common 사원 model on its own — idle, walk and run — with its restrained safety details (hard hat,
+    /// reflective vest, gloves, work boots) since it walks the yard itself.
+    /// </summary>
     internal sealed class StaffPreset : WalkPresetView
     {
         private readonly JoseonFigure _staff;
@@ -450,7 +453,7 @@ namespace ShipyardTwin
 
         public StaffPreset(AvatarKit kit, Transform parent) : base(kit, parent, nameof(WalkAvatar.Worker))
         {
-            _staff = JoseonFigure.Build(kit, FigureModel.Laborer, Root, "Staff");
+            _staff = JoseonFigure.Build(kit, FigureModel.Laborer, Root, "Staff", safetyGear: true);
             _figures = new[] { _staff };
         }
 

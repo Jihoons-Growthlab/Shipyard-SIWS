@@ -117,8 +117,14 @@ namespace ShipyardTwin
             return true;
         }
 
-        /// <summary>Where the next walk starts (yard point chosen by <see cref="WalkStartPicker"/>); used once, then cleared.</summary>
+        /// <summary>
+        /// Where the next <see cref="SetWalking"/> starts looking (near this point, else near the dock); used once, then
+        /// cleared. The start picker uses <see cref="TryWalkFrom"/> instead, which never falls back.
+        /// </summary>
         public Vector3? WalkStart { get; set; }
+
+        /// <summary>Heading a walk started now would use when nothing else turns it (the map camera's yaw).</summary>
+        public float WalkHeading => _yaw;
 
         /// <summary>Enters ground-level exploration, or restores the orbit pose saved on entry.</summary>
         public bool SetWalking(bool enabled)
@@ -128,7 +134,27 @@ namespace ShipyardTwin
             var start = WalkStart ?? _pivot;
             WalkStart = null;
             if (enabled && !_walking.TryBegin(start, _dockCentre, _yaw)) return false;
+            ApplyWalking(enabled);
+            return true;
+        }
 
+        /// <summary>
+        /// Starts a walk at a point the user picked: only there or on walkable ground close to it
+        /// (<see cref="YardWalking.TryFindStart"/>, the same test the picker previews), never near the map pivot or the
+        /// dock. False, with the map view unchanged, when there is no room.
+        /// </summary>
+        public bool TryWalkFrom(Vector3 picked)
+        {
+            if (_camera == null || _worker == null) return false;
+            if (IsWalking) return false;
+            WalkStart = null;
+            if (!_walking.TryBeginAt(picked, _yaw)) return false;
+            ApplyWalking(true);
+            return true;
+        }
+
+        private void ApplyWalking(bool enabled)
+        {
             IsWalking = enabled;
             ResetWalkInput();
             _dragFromUi = false;
@@ -160,7 +186,6 @@ namespace ShipyardTwin
                 _camera.nearClipPlane = _orbitNearClip;
                 Place();
             }
-            return true;
         }
 
         /// <summary>Left/right and backward/forward from the touch movement control.</summary>
