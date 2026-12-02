@@ -128,6 +128,13 @@
 - ERP 배정은 장비 ID와 한국시간 작업 창으로 조회하며 예정 작업으로 표시한다. 관측 표본은 작업 수행 및 블록 이동 확정의 근거로 사용하지 않는다. 고정 데모 장비 ID와 ERP 장비 ID의 대응은 포털 선택 장비에서 확인한다.
 - 표본 위치를 트윈에서 재현할 때는 동일 장비 ID·시각의 진행률과 동일한 레일 또는 경로를 사용한다. Unity의 기존 레일 모의 움직임은 아직 이 이력 조회를 사용하지 않는다.
 
+### 설비 이상 알림과 NCR
+
+- 포털 감지기(`apps/portal/equipment_alerts.py`)는 위 `equipment` 측정값을 5초마다 한 번의 Flux 조회로 읽어 정격하중 초과, 비정상 선회·속도, 신호 끊김을 판정한다. 출처 태그와 관계없이 같은 규칙을 쓰고, 알림에는 판정에 쓴 표본의 `source`를 남긴다.
+- 정격은 ERP에서 읽는다. 지브 크레인은 `crane_load_charts`에서 현재 작업 반경(`crane_kinematics.boom_m` × cos(`luff`))의 정격(표 사이는 더 먼 점, `geometry.chart_capacity`와 같은 규칙), 표가 없으면 `equipment_specs.capacity_t`다. 정격이 없는 장비는 하중을 판정하지 않는다. 속도 제한은 `equipment_specs.equipment_type`별 값이며, 알림의 작업 맥락은 감지 시각(KST)을 포함하는 `crane_assignments` 작업 창이다. 포털은 ERP 계정이 없으므로 이 조회는 로그인한 사용자 세션으로 5분마다 한다.
+- 알림은 포털의 로컬 SQLite에 두고 ERP에 쓰지 않는다. 관측 표본과 알림은 작업 실적이나 이동 확정의 근거가 아니다. ERP에 남는 것은 사람이 초안을 확인해 등록한 NCR뿐이다.
+- NCR 등록은 기존 `POST /api/ncrs`(필드 `hull`, `block`, `description`, `cause`, `disposition`, `raised_day`; `id`·`point`는 빈 값으로 보내 ERP가 번호를 매김)를 사용자 세션으로 호출한다. 검증과 권한(`ncrs` 쓰기)은 ERP가 판단한다. 초안의 호선·블록은 감지 시각의 크레인 배정에서 가져오고, 배정이 없으면 사용자가 고른다. 내용에는 측정값·기준·근거·`source`·알림 번호가 들어가며, 모의 계측이면 그 사실을 적는다.
+
 ### 의장 작업 진척
 
 - `outfit_works`는 기존 의장 작업계획이다. `GET /api/outfit_orders?hull=<호선 ID>`의 `rows`에는 발행 작업지시 ID와 계획 ID(`work`), `hull`, `block`, `outfit_zone`, `system_code`, `outfit_trade`, `work_phase`, 시설 ID(`work_area`)가 있다. 선내·안벽의장은 블록이 없는 호선·구역 작업도 지원한다. 구역은 기존 ERP 구역 코드이며, 계통 코드는 작업지시에 등록한 식별자다.

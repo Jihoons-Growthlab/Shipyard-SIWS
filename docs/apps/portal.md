@@ -68,6 +68,15 @@
 
 GIF는 녹화하려고 수집을 잠시 켰다가 끝난 뒤 원래 상태(중지)로 돌려놓았습니다.
 
+## 설비 이상 알림
+
+장비 계측에서 사고로 이어질 수 있는 신호를 찾아 담당자에게 알리고, 품질 기록(NCR)까지 잇는 화면입니다(`/equipment/alerts`).
+
+- **네 가지 규칙:** 정격하중 초과, 비정상 선회(6°/s 초과·정비 중 선회), 비정상 속도(장비 유형별 제한·정비 중 이동), 신호 끊김(다른 장비가 수신되는 동안 10초 이상 없음)을 5초마다 InfluxDB에서 판정합니다. 지브 크레인의 정격은 ERP 정격하중표에서 **지금 붐 각도의 작업 반경**으로 찾습니다. 정격이 없는 장비는 추정하지 않고 판정에서 뺀다고 화면에 밝힙니다.
+- **알림 피로 줄이기:** 연속 표본 2개 이상일 때만 열고, 15초 정상이면 해소하며, 같은 크레인 작업에서 되풀이되면 한 알림의 반복 횟수로 셉니다. ERP 크레인 계획 하루치(19대 × 86,400초) 재현에서 위반 표본 6,110개가 알림 4건이 됐고, 속도·선회 오탐은 없었습니다.
+- **NCR 초안:** 알림에서 초안을 열면 감지 시각의 크레인 배정으로 호선을 채우고, 측정값·기준·근거·출처를 내용으로 적습니다. 확인 후 기존 ERP API로 등록하고 알림과 NCR 번호를 연결합니다. 원인은 근거 없이 채우지 않습니다.
+- **이상 주입 훈련:** 모의 계측은 정상 운전만 만들기 때문에, 관리자가 장비 하나의 값을 잠시 바꿔 감지부터 NCR까지 흐름을 확인합니다. 훈련 알림은 따로 표시됩니다.
+
 ## 야드 셔틀 길찾기
 
 ![출발지와 도착지를 고르면 도보·셔틀·차량 경로를 비교하고, 안내를 시작하면 시뮬레이션 시계에 맞춰 보행과 버스 탑승을 따라가는 화면](../media/portal/shuttle-navigation.gif)
@@ -86,8 +95,10 @@ GIF는 녹화하려고 수집을 잠시 켰다가 끝난 뒤 원래 상태(중�
 | --- | --- |
 | `apps/portal/portal.py` | 라우팅, ERP·도우미 프록시, WebGL 파일 제공 |
 | `apps/portal/equipment_feed.py` | 장비 모의 계측 생성과 InfluxDB 기록 |
-| `apps/portal/control.html` · `map.html` · `shuttle.html` · `whatif.html` · `work.html` | 생산 관제, 조선소 지도, 셔틀 길찾기, 탑재 지연 시뮬레이션, 우리 팀 작업 화면 |
+| `apps/portal/equipment_alerts.py` · `equipment-alerts.html` | 설비 이상 감지, 알림 저장, NCR 초안, 이상 주입 훈련과 화면 |
+| `apps/portal/control.html` · `map.html` · `shuttle.html` · `whatif.html` · `work.html` · `hull-progress.html` | 생산 관제, 조선소 지도, 셔틀 길찾기, 탑재 지연 시뮬레이션, 우리 팀 작업, 호선 진척 대시보드 화면 |
 | `apps/erp/whatif.py` | 탑재 지연 시뮬레이션 계산 (`GET /api/erection_whatif`) |
 | `apps/erp/fieldwork.py` | 협력사 배정·데이터 범위, 작업지시 변경 확정·확인·회신·검토, 오늘 조치할 건 (`GET /api/my_work`, `GET /api/action_items`) |
+| `apps/erp/hull_progress_dashboard.py` | 호선 진척 집계 (`GET /api/hull_progress_dashboard`) |
 | `apps/portal/nav/` | 좌표 변환, 시뮬레이션 시계, 셔틀 운행 포트 |
 | `shared/design/siws.css` | 포털·ERP 공통 디자인 토큰과 헤더 ([디자인 시스템](../../DESIGN.md)) |
