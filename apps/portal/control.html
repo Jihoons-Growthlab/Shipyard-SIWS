@@ -96,7 +96,7 @@ section.panel{background:var(--siws-bg-surface);border:1px solid var(--line);bor
 .chip.done{background:var(--siws-success-bg);color:var(--done)}.chip.late{background:var(--siws-danger-bg);color:var(--late)}.chip.plan{background:var(--siws-bg-muted);color:var(--plan)}
 .chip.forecast{background:var(--siws-warning-bg);color:var(--siws-warning)}.chip.unknown{background:var(--siws-bg-muted);color:var(--siws-text-secondary)}.chip.sim{background:var(--siws-sim-bg);color:var(--sim)}
 .empty{padding:20px;text-align:center;color:var(--muted)}
-#detail{position:sticky;top:12px}
+#detail{position:sticky;top:calc(var(--siws-header-h) + var(--siws-space-3));scroll-margin-top:calc(var(--siws-header-h) + var(--siws-space-3))}
 #detail h2{font-size:18px;font-variant-numeric:tabular-nums}
 .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:10px 0;font-size:13px}
 .facts dt{color:var(--muted)}.facts dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -151,6 +151,44 @@ section.panel{background:var(--siws-bg-surface);border:1px solid var(--line);bor
 .workrow a{color:var(--siws-action-current);text-underline-offset:3px}
 .workrow .button{min-height:32px}
 @media(max-width:720px){.workstream{grid-template-columns:1fr}.worklist{max-height:330px}}
+/* Today's actions across every hull: four kinds side by side, each with its rule and the evidence block. */
+#actions{margin:var(--siws-space-3) 0 var(--siws-space-4)}
+#actions .panel-head{justify-content:space-between}
+.act-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--siws-space-3)}
+.act-group{border:1px solid var(--line);border-radius:var(--siws-radius-md);padding:var(--siws-space-3);min-width:0;display:grid;gap:var(--siws-space-2);align-content:start;border-top:4px solid var(--siws-neutral-solid)}
+.act-group[data-tone=danger]{border-top-color:var(--siws-danger-solid)}.act-group[data-tone=warning]{border-top-color:var(--siws-warning-solid)}.act-group[data-tone=info]{border-top-color:var(--siws-info-solid)}.act-group[data-tone=success]{border-top-color:var(--siws-success-solid)}
+.act-title{display:flex;align-items:baseline;justify-content:space-between;gap:var(--siws-space-2)}
+.act-title h3{font-size:var(--siws-text-sm)}
+.act-title b{font-size:var(--siws-text-xl);font-variant-numeric:tabular-nums}
+.act-group details{font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.act-group summary{cursor:pointer;font-weight:var(--siws-weight-bold);color:var(--siws-action-current);min-height:28px;display:flex;align-items:center}
+.act-group details p{margin-top:var(--siws-space-1)}
+.act-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--siws-space-1)}
+.act-list button,.act-list a{display:grid;gap:2px;width:100%;min-height:44px;padding:6px 9px;border:1px solid var(--siws-line-subtle);border-radius:var(--siws-radius-sm);background:var(--siws-bg-surface);color:var(--ink);text-align:left;font-weight:500;font-size:var(--siws-text-xs);text-decoration:none}
+.act-list button:hover,.act-list a:hover{background:var(--siws-action-selected)}
+.act-list strong{font-size:var(--siws-text-sm);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.act-list span{color:var(--siws-text-secondary);overflow-wrap:anywhere}
+.act-more{min-height:32px;font-size:var(--siws-text-xs)}
+@media(max-width:1100px){.act-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.act-grid{grid-template-columns:minmax(0,1fr)}}
+/* Block detail: simulation hand-off and the block's work orders with company replies */
+.sim-action{display:grid;gap:var(--siws-space-1);margin-top:var(--siws-space-3)}
+.sim-action .siws-btn{width:100%}
+.sim-action p{font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.orders{display:grid;gap:var(--siws-space-2);margin-top:var(--siws-space-1)}
+.order{border:1px solid var(--line);border-radius:var(--siws-radius-sm);padding:var(--siws-space-2) var(--siws-space-3);font-size:var(--siws-text-xs);display:grid;gap:var(--siws-space-1)}
+.order-head{display:flex;justify-content:space-between;gap:var(--siws-space-2);flex-wrap:wrap;align-items:center}
+.order-head b{font-size:var(--siws-text-sm);font-variant-numeric:tabular-nums}
+.order p{color:var(--siws-text-secondary);overflow-wrap:anywhere}
+.review{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--siws-space-2);padding-top:var(--siws-space-2);border-top:1px dashed var(--siws-line)}
+.review .wide{grid-column:1/-1}
+.review label{display:grid;gap:2px;font-weight:var(--siws-weight-bold);color:var(--siws-text-secondary)}
+.review .siws-input,.review .siws-select{min-height:36px;font-size:var(--siws-text-sm);color:var(--ink)}
+.review .siws-btn{min-height:36px}
+.gate{max-width:640px;margin:var(--siws-space-8) auto 0}
+.gate h2{font-size:var(--siws-text-lg);margin-bottom:var(--siws-space-2)}
+.gate p{color:var(--siws-text-secondary)}
+.gate .row{display:flex;gap:var(--siws-space-2);flex-wrap:wrap;margin-top:var(--siws-space-4)}
 /* SIWS design system alignment — docs/design-system/portal.md (production control) */
 :root{--panel:var(--siws-bg-surface);--action-tint:var(--siws-action-tint)}
 body{font-family:var(--siws-font-sans)}
@@ -177,9 +215,16 @@ body{font-family:var(--siws-font-sans)}
 <main>
   <h1>생산 관제</h1>
   <p class="muted">호선별 계획과 실적을 확인하고, 필요한 ERP 기록을 엽니다.</p>
+  <section class="panel gate" id="gate" hidden></section>
+  <section class="panel" id="actions" aria-labelledby="actions-title" hidden>
+    <div class="panel-head"><h2 id="actions-title">오늘 조치할 건 · 전 호선</h2><span class="muted" id="actions-note"></span></div>
+    <div class="act-grid" id="act-grid"></div>
+  </section>
+  <div id="control-body">
   <div class="toolbar">
     <label class="muted" for="hull">호선</label>
     <select id="hull" aria-label="호선 선택"></select>
+    <a class="button" id="whatif-link" href="/whatif" title="이 호선의 블록이 늦어지면 탑재·진수 일정이 어떻게 바뀌는지 미리 봅니다">탑재 지연 시뮬레이션</a>
   </div>
   <p id="hull-lifecycle" class="panel muted" hidden></p>
   <div class="view-tabs" id="views" role="group" aria-label="관제 보기" hidden>
@@ -218,6 +263,7 @@ body{font-family:var(--siws-font-sans)}
   </section>
   </div>
   <div id="related-view" class="workstream" aria-label="호선 의장·자재 또는 도크·안벽 현황" hidden></div>
+  </div>
 </main>
 <script>
 'use strict';
@@ -240,14 +286,20 @@ function node(tag, text = '', className = '') {
   if (className) e.className = className;
   return e;
 }
-async function api(path) {
-  const response = await fetch('/api/' + path, {headers: token ? {Authorization: 'Bearer ' + token} : {}});
+async function api(path, body) {
+  const headers = token ? {Authorization: 'Bearer ' + token} : {};
+  if (body) headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/' + path, {headers, ...(body ? {method: 'POST', body: JSON.stringify(body)} : {})});
+  const data = await response.json().catch(() => ({}));
   if (response.status === 401) throw Object.assign(new Error('SIWS에 로그인한 뒤 다시 열어 주세요.'), {login: true});
-  if (response.status === 403) throw Object.assign(new Error('권한 없음'), {forbidden: true});
-  if (!response.ok) throw new Error('ERP 조회 실패 (' + response.status + ')');
-  return response.json();
+  if (response.status === 403) throw Object.assign(new Error(data.error || '권한 없음'), {forbidden: true});
+  if (!response.ok) throw new Error(data.error || 'ERP 조회 실패 (' + response.status + ')');
+  return data;
 }
 const can = route => (me?.routes || []).includes(route);
+const canWrite = action => (me?.actions || []).includes(action);
+const WEEKDAYS = ['일','월','화','수','목','금','토'];
+const md = s => s ? `${Number(s.slice(5, 7))}/${s.slice(8, 10)} (${WEEKDAYS[parse(s).getUTCDay()]})` : '-';
 // Full route through the ERP search API (200 rows a page), or null when this account may not read it.
 async function rows(route, params = {}) {
   if (!can(route)) return null;
@@ -347,6 +399,7 @@ async function loadHull(hull) {
     if (data[name] === null) missing.push(name);
   });
   data.cranes = cranes;
+  data.work = await loadWork(hull);
   data.lifecycle = data.hull_overview?.find(row => row.hull === hull);
   data.missing = missing;
   data.plans = all.plans.filter(p => hullOfBlock(p.block) === hull);
@@ -360,6 +413,13 @@ async function loadHull(hull) {
   for (const l of all.links) if (ids.has(l.successor_block)) (data.preds.get(l.successor_block) || data.preds.set(l.successor_block, []).get(l.successor_block)).push(l.predecessor_block);
   data.related = {};
   return data;
+}
+
+// Work orders of the hull with their company, confirmed changes and replies (each null without the read right).
+async function loadWork(hull) {
+  const names = ['orders', 'order_assignments', 'order_changes', 'order_reports'];
+  const settled = await Promise.allSettled(names.map(name => rows(name, {hull})));
+  return Object.fromEntries(names.map((name, i) => [name, settled[i].status === 'fulfilled' ? settled[i].value : null]));
 }
 
 // Causes found in linked ERP records only (material issue, inspection, predecessor work). None found: 미확인.
@@ -603,7 +663,7 @@ function renderDetail() {
   if (plan.reason) fact('계획 변경 사유(입력)', plan.reason);
   const crane = (d.cranes || []).find(c => c.block === id);
   if (crane) fact('탑재 크레인(계획)', `${crane.equipment} · ${crane.work_day} ${crane.start_hour}시부터 ${crane.hours}시간`);
-  panel.replaceChildren(head, facts);
+  panel.replaceChildren(head, facts, simAction(id, pass));
 
   if (!pass) {
     panel.append(node('div', '확인할 사항 · 연결된 ERP 기록', 'subhead'));
@@ -625,6 +685,8 @@ function renderDetail() {
     }
     panel.append(list);
   }
+
+  panel.append(...workSection(id));
 
   // Position: the facility of the last confirmed move (ERP blocks.location); plans apart.
   panel.append(node('div', '마지막 확정 위치', 'subhead'));
@@ -654,6 +716,145 @@ function renderDetail() {
   if (config.web) links.append(detailLink('디지털 트윈', '/twin/?' + new URLSearchParams({hull:state.hull, block:id}), 'cube'));
   if (crane) links.append(detailLink('장비 ' + crane.equipment, '/equipment/?' + new URLSearchParams({asset:crane.equipment}), 'chart'));
   panel.append(links);
+}
+
+// 「이 블록 지연 가정」: opens the simulation with this hull and block chosen, or says why it cannot.
+function simAction(id, pass) {
+  const box = node('div', '', 'sim-action');
+  const reason = pass ? '이미 탑재 검사에 합격한 블록이라 지연을 가정할 수 없습니다.'
+    : !(can('erection_schedule') && can('crane_assignments')) ? '시뮬레이션에는 「중일정 · 선체」와 「소일정」 조회 권한이 필요합니다.' : '';
+  if (reason) {
+    const button = node('button', '이 블록 지연 가정', 'siws-btn siws-btn--secondary');
+    button.type = 'button';
+    button.disabled = true;
+    button.setAttribute('aria-describedby', 'sim-reason');
+    box.append(button, Object.assign(node('p', reason), {id: 'sim-reason'}));
+    return box;
+  }
+  const a = node('a', '이 블록 지연 가정 ↗', 'siws-btn');
+  a.href = '/whatif#' + new URLSearchParams({hull: state.hull, block: id});
+  box.append(a, node('p', '탑재 지연 시뮬레이션에서 이 블록을 지연 블록으로 골라 둡니다. 결과를 검토한 뒤 작업지시 변경을 확정할 수 있습니다.'));
+  return box;
+}
+
+// The block's open work orders: assigned company, latest confirmed change and whether the company saw it, and its
+// reply waiting for the production manager (approve: registers the result through the ERP; reject: asks again).
+function workSection(id) {
+  const w = hullData.work || {};
+  const out = [node('div', '작업지시 · 협력사 회신', 'subhead')];
+  if (!w.orders) { out.push(node('p', '작업지시 조회 권한이 없습니다.', 'muted')); return out; }
+  const acts = new Map((hullData.activities || []).map(a => [a.id, a]));
+  const list = w.orders.filter(o => acts.get(o.activity)?.block === id)
+    .sort((a, b) => (a.inspection === '합격') - (b.inspection === '합격') || a.day.localeCompare(b.day));
+  if (!list.length) { out.push(node('p', '이 블록에 발행된 작업지시가 없습니다.', 'muted')); return out; }
+  const assigned = new Map((w.order_assignments || []).map(a => [a.work_order, a]));
+  const box = node('div', '', 'orders');
+  for (const o of list.slice(0, 8)) {
+    const who = assigned.get(o.id) || (o.parent ? assigned.get(o.parent) : null);
+    const change = (w.order_changes || []).find(h => h.work_order === o.id);
+    const reply = (w.order_reports || []).find(r => r.work_order === o.id);
+    const item = node('div', '', 'order');
+    const head = node('div', '', 'order-head');
+    const done = o.inspection === '합격';
+    head.append(node('b', o.id), node('span', done ? '검사 합격' : reply && !reply.decision ? '회신 확인 대기' : o.cadence + ' ' + md(o.day),
+      'chip ' + (done ? 'done' : reply && !reply.decision ? 'forecast' : 'plan')));
+    item.append(head, node('p', `${acts.get(o.activity)?.stage || ''} · ${o.instruction} · 협력사 ${who ? who.contractor_name || who.contractor : '배정 없음'}`));
+    if (change) item.append(node('p', `변경 ${change.id} ${md(change.before_day)} → ${md(change.after_day)} · ${change.reason} · ` +
+      (change.acknowledged_at ? '협력사 확인함' : '협력사 확인 대기')));
+    if (reply) item.append(node('p', `회신 ${reply.id} · ${reply.report_kind === '완료' ? `완료 ${md(reply.report_day)} · 공수 ${reply.labor_mh}시간`
+      : `지연 · 완료 예상 ${md(reply.expected_day)}`}${reply.note ? ' · ' + reply.note : ''}` +
+      (reply.decision ? ` · ${reply.decision}${reply.review_note ? ' (' + reply.review_note + ')' : ''}` : '')));
+    if (reply && !reply.decision && canWrite('order_report_reviews')) item.append(reviewForm(reply));
+    box.append(item);
+  }
+  out.push(box);
+  if (list.length > 8) out.push(link(`나머지 ${list.length - 8}건 ERP에서 보기 ↗`, erp('orders', id)));
+  return out;
+}
+function reviewForm(reply) {
+  const form = node('form', '', 'review');
+  const field = (label, control, wide) => { const l = node('label', label, wide ? 'wide' : ''); l.append(control); return l; };
+  const decision = node('select', '', 'siws-select');
+  for (const value of ['승인', '반려']) decision.append(Object.assign(node('option', value), {value}));
+  const inspection = node('select', '', 'siws-select');
+  for (const value of ['합격', '불합격']) inspection.append(Object.assign(node('option', value), {value}));
+  const note = Object.assign(node('input', '', 'siws-input'), {maxLength: 200, placeholder: '반려 사유 또는 메모'});
+  const message = node('p', '', 'wide');
+  message.setAttribute('role', 'status');
+  const save = node('button', '회신 확인 저장', 'siws-btn siws-btn--sm wide');
+  form.append(field('판단', decision));
+  if (reply.report_kind === '완료') form.append(field('검사 결과', inspection));
+  form.append(field('메모', note, true), save, message);
+  decision.onchange = () => { inspection.disabled = decision.value === '반려'; };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    save.disabled = true;
+    try {
+      await api('order_report_reviews', {id: reply.id, decision: decision.value,
+        inspection: reply.report_kind === '완료' && decision.value === '승인' ? inspection.value : '', review_note: note.value.trim()});
+      hullData.work = await loadWork(state.hull);
+      renderDetail();
+      loadActions();
+    } catch (error) {
+      message.textContent = error.message;
+      save.disabled = false;
+    }
+  };
+  return form;
+}
+
+// ------------------------------------------------------------------ today's actions (every hull)
+const ACTION_KINDS = [
+  ['launch', '진수 여유 부족', 'danger'], ['inspection', '검사 불합격', 'danger'],
+  ['overdue', '탑재 예정일 경과', 'warning'], ['replies', '협력사 회신 확인', 'info']];
+const actionOpen = new Set();
+async function loadActions() {
+  const section = $('actions');
+  let board;
+  try { board = await api('action_items'); }
+  catch { section.hidden = true; return; }
+  section.hidden = false;
+  $('actions-note').textContent = `${board.today} 기준` + (board.unavailable.length ? ` · 권한 없음: ${board.unavailable.map(k => ACTION_KINDS.find(x => x[0] === k)?.[1]).join(', ')}` : '');
+  $('act-grid').replaceChildren(...ACTION_KINDS.filter(([kind]) => board.items[kind]).map(([kind, title, tone]) => {
+    const items = board.items[kind];
+    const group = node('section', '', 'act-group');
+    group.dataset.tone = items.length ? tone : 'success';
+    group.setAttribute('aria-label', `${title} ${items.length}건`);
+    const head = node('div', '', 'act-title');
+    head.append(node('h3', title), node('b', String(items.length)));
+    const rule = node('details');
+    rule.append(node('summary', '판정 기준'), node('p', board.rules[kind]));
+    const list = node('ul', '', 'act-list');
+    const shown = actionOpen.has(kind) ? items : items.slice(0, 4);
+    for (const item of shown) {
+      const li = node('li');
+      const control = item.block ? node('button') : node('a');
+      if (item.block) { control.type = 'button'; control.onclick = () => goTo(item.hull, item.block); }
+      else control.href = erp(kind === 'replies' ? 'order_reports' : 'orders', item.document || item.hull);
+      control.append(node('strong', item.block ? `${item.block}` : `${item.hull} · ${item.document}`), node('span', item.text));
+      control.setAttribute('aria-label', `${title}: ${item.block || item.hull} ${item.text}`);
+      li.append(control);
+      list.append(li);
+    }
+    group.append(head, rule);
+    if (!items.length) group.append(node('p', '해당 없음', 'muted'));
+    else group.append(list);
+    if (items.length > 4) {
+      const more = node('button', actionOpen.has(kind) ? '처음 4건만' : `${items.length - 4}건 더 보기`, 'act-more');
+      more.type = 'button';
+      more.onclick = () => { actionOpen.has(kind) ? actionOpen.delete(kind) : actionOpen.add(kind); loadActions(); };
+      group.append(more);
+    }
+    return group;
+  }));
+}
+// An action opens the hull and block that justify it and brings the block detail into view.
+async function goTo(hull, block) {
+  state.filter = 'all'; state.cause = null; state.view = 'erection';
+  if (hull !== state.hull) await selectHull(hull, block);
+  else if (hullData?.planOf.has(block)) selectBlock(block, true);
+  else { $('status').textContent = `${block}은(는) 탑재 계획이 없는 블록입니다. 작업지시는 ERP에서 확인하세요.`; return; }
+  $('detail').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
 }
 
 // Hull-wide bottlenecks: every block without a passing inspection that is due by next week, by its first cause.
@@ -869,6 +1070,7 @@ async function selectHull(hull, block = null) {
   state.hull = hull;
   state.block = block;
   $('hull').value = hull;
+  $('whatif-link').href = '/whatif#' + new URLSearchParams({hull});
   hullData = null;
   $('status').textContent = hull + ' 기록을 불러오는 중…';
   for (const id of ['hull-lifecycle','erection-view','related-view','week-tools','erection-legend']) $(id).hidden = true;
@@ -898,16 +1100,43 @@ function hullOptions() {
   return [...byHull.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+// The first screen says why the page cannot be used and how to go back, instead of empty controls.
+function showGate(title, message, actions) {
+  const row = node('div', '', 'row');
+  for (const [text, href, primary] of actions) {
+    const a = node('a', text, 'siws-btn' + (primary ? '' : ' siws-btn--secondary'));
+    a.href = href;
+    row.append(a);
+  }
+  $('gate').replaceChildren(node('h2', title), node('p', message), row);
+  $('gate').hidden = false;
+  $('control-body').hidden = true;
+  $('actions').hidden = true;
+  row.firstChild?.focus();
+}
+
 async function start() {
   try {
     me = await api('me');
     $('viewer').textContent = (me.name || me.id) + ' · ' + me.group_id;
+    if (me.contractor) {
+      showGate('협력사 계정은 생산 관제를 쓰지 않습니다', '생산 관제는 전 호선의 탑재 계획과 실적을 보는 화면이라 협력사 계정에는 열리지 않습니다. 배정받은 작업과 변경 확인은 우리 팀 작업에서 합니다.',
+        [['우리 팀 작업 열기', '/work', true], ['포털 홈', '/']]);
+      return;
+    }
     await loadShared();
   } catch (error) {
-    $('detail').replaceChildren(node('p', error.message), link('포털에서 로그인', '/'));
-    $('status').textContent = error.message;
+    showGate(error.login ? '로그인이 필요합니다' : '생산 관제를 열 수 없습니다',
+      error.login ? 'SIWS에 로그인한 뒤 이 주소를 다시 여세요.' : error.message,
+      [[error.login ? '포털에서 로그인' : '포털 홈으로 돌아가기', '/', true]]);
     return;
   }
+  if (!all.hulls.length) {
+    showGate('조회할 수 있는 호선이 없습니다', '생산 관제는 호선별 탑재 계획(「중일정 · 선체」)과 탑재 검사 실적(「블록 조립·공수」)을 보여 줍니다. 등록된 호선이 없거나 조회 권한이 없습니다. 관리자에게 확인하세요.',
+      [['포털 홈으로 돌아가기', '/', true]]);
+    return;
+  }
+  loadActions();
   const options = hullOptions();
   const vessel = h => all.vessels.find(v => v.hull === h);
   $('hull').replaceChildren(...options.map(([h, s]) => {

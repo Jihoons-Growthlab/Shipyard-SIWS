@@ -1681,7 +1681,8 @@
     if (key === 'Crane') return { tool: 'crane_status', args: { equipment: id }, label: '작업 현황' };
     if (key === 'Facility' && /도크|안벽|선석|피어/.test(String(candidate.kind || '') + String(candidate.title || '')))
       return { tool: 'facility_schedule', args: { facility: id }, label: '점유 일정' };
-    if (key === 'Block' && SN_BLOCK.test(id)) return { tool: 'block_status', args: { block: id }, label: '위치·탑재' };
+    if (key === 'Block' && SN_BLOCK.test(id)) return { tool: 'block_status', args: { block: id }, label: '위치·탑재', next: [
+      { label: '5일 늦어지면?', tool: 'erection_delay_impact', args: { block: id, days: 5 }, title: id + ' · 5일 지연 시뮬레이션' }] };
     return null;
   }
 

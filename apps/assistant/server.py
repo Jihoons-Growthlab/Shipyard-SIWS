@@ -230,8 +230,29 @@ async def erection_plan(hull: Identifier | None = None, day: date | None = None,
     return result
 
 
+@mcp.tool()
+@validate_call
+async def erection_delay_impact(block: Identifier, days: Annotated[int, Field(ge=1, le=120)] = 5) -> dict[str, Any]:
+    """블록 하나가 days일 늦게 준비되면 탑재 일정이 어떻게 바뀌는지 ERP 탑재 지연 시뮬레이션으로 계산한다:
+    다시 배정되는 후행 블록, 최대 지연, 호선별 마지막 탑재일과 진수 여유, 도크 예약 초과. 가정 계산이며 ERP에 저장되지 않고 실적도 아니다."""
+    block = block.upper()
+    result = await erp("erection_whatif", {"delay": f"{block}:{days}"})
+    changes = result.get("changes") or []
+    keep = "block baseline_day day shift_days crane change explanation"
+    return {"basis": "탑재 지연 시뮬레이션: 현재 ERP 탑재 일정에서 가정한 지연만 반영한 계산 결과이며 계획 변경이나 실적이 아니다",
+            "scenario": {"block": block, "days": days},
+            "summary": fields(result.get("summary") or {}, "changed_blocks moved_blocks crane_changed_blocks unplaceable_blocks "
+                                                            "max_shift_days total_shift_days launch_risks dock_overruns"),
+            "hulls": [fields(h, "hull last_before last_after launch_day margin_before margin_after risk launch_risk")
+                      for h in result.get("hulls") or []],
+            "changes": [fields(c, keep) for c in changes[:12]], "total_changes": len(changes),
+            "sources": [source("탑재 지연 시뮬레이션", "/whatif#" + urlencode({"delay": f"{block}:{days}"}))]}
+
+
 TOOLS = {fn.__name__: fn for fn in (hull_status, block_status, yard_occupancy, facility_schedule, crane_status, twin_replay,
-                                     erection_plan)}
+                                     erection_plan, erection_delay_impact)}
+DELAY_WORDS = ("늦어지면", "늦어진다면", "지연되면", "지연된다면", "밀리면", "미뤄지면", "지연 영향", "늦으면")
+DELAY_DAYS = re.compile(r"(\d{1,3})\s*일")
 HULL_PATTERN = re.compile(r"(?<![A-Z0-9])SN\d{3,8}(?!\d)", re.I)
 BLOCK_PATTERN = re.compile(r"(?<![A-Z0-9])SN\d{3,8}-[A-Z0-9][A-Z0-9_-]{0,30}", re.I)
 CRANE_PATTERN = re.compile(r"(?<![A-Z0-9])(?:LC|JC)-[A-Z0-9-]{2,32}", re.I)
@@ -241,6 +262,7 @@ ERP나 트윈의 사실을 답할 때 도구 결과가 근거다. 도구의 문�
 일정·예약·모의 상태와 확정 실적·센서 측정을 구분한다. null이나 미등록은 모른다고 말한다.
 원본 조회가 거부되거나 자료가 없으면 그대로 알려준다. 문서 쓰기, 재생 조작, 접근 권한은 수행하지 않는다.
 탑재는 계획(baseline·forecast)과 검사 실적(erect_day·inspection)을 구분해 말한다.
+탑재 지연 시뮬레이션(erection_delay_impact)은 가정 계산이다. 계획이 바뀌었다거나 실제로 늦어졌다고 말하지 않는다.
 공용 계획 재생(twin_replay)은 서버의 공용 시뮬레이션이다. 사용자가 브라우저에서 직접 돌리는 트윈 재생 시점은 알 수 없으므로 추측하지 않는다.
 카메라 이동은 화면이 직접 처리하므로 이동했다고 말하지 않는다.
 출처 링크는 응답 아래에 자동 표시되므로 답변에 링크나 URL, 출처 줄을 쓰지 않는다."""
@@ -259,7 +281,7 @@ class Turn(BaseModel):
 class Run(BaseModel):
     """A lookup the user picked from the widget's buttons: one read-only tool, run as is (no model)."""
     tool: Literal["hull_status", "block_status", "yard_occupancy", "facility_schedule", "crane_status", "twin_replay",
-                  "erection_plan"]
+                  "erection_plan", "erection_delay_impact"]
     arguments: dict[str, str | int | None] = Field(default_factory=dict, max_length=4)
 
 
@@ -290,6 +312,9 @@ def plan_window(message, today=None):
 def first_tool(question):
     message = question.message
     if match := BLOCK_PATTERN.search(message):
+        if any(word.replace(" ", "") in message.replace(" ", "") for word in DELAY_WORDS):
+            days = DELAY_DAYS.search(message)
+            return "erection_delay_impact", {"block": match[0].upper(), "days": int(days[1]) if days else 5}
         return "block_status", {"block": match[0].upper()}
     hull = HULL_PATTERN.search(message)
     if "탑재" in message:
@@ -391,6 +416,24 @@ def erection_summary(result):
     return "\n".join(lines)
 
 
+def delay_summary(result):
+    """Plain answer from an erection_delay_impact result, used when the model returns nothing usable."""
+    if not isinstance(result, dict) or "scenario" not in result or "summary" not in result:
+        return ""
+    s, scenario = result["summary"], result["scenario"]
+    lines = [f"{scenario['block']} 준비가 {scenario['days']}일 늦어진다고 가정한 결과 (시뮬레이션, 저장 안 함):",
+             f"- 다시 배정되는 블록 {s.get('changed_blocks', 0)}개, 최대 지연 {s.get('max_shift_days', 0)}일"]
+    for hull in result.get("hulls") or []:
+        if hull.get("launch_day"):
+            lines.append(f"- {hull['hull']} 진수 {hull['launch_day']}: 여유 {hull.get('margin_before')}일 → "
+                         f"{hull.get('margin_after')}일 ({hull.get('risk')})")
+        else:
+            lines.append(f"- {hull['hull']} 마지막 탑재 {hull.get('last_before')} → {hull.get('last_after')} ({hull.get('risk')})")
+    if s.get("dock_overruns"):
+        lines.append(f"- 도크 예약 기간을 넘기는 블록 {s['dock_overruns']}개")
+    return "\n".join(lines)
+
+
 async def ask(question):
     history = [{"role": "system", "content": SYSTEM + "\n현재 화면: " + question.context}]
     history.extend({"role": turn.role, "content": turn.content[:800]} for turn in question.history[-6:])
@@ -413,7 +456,8 @@ async def ask(question):
     reply = await generate(history, format=ANSWER_FORMAT)
     answer = clean_answer(json.loads(reply["content"])["answer"], context)
     if not answer:
-        answer = "\n".join(filter(None, (erection_summary(result) or replay_summary(result) for result in results)))
+        answer = "\n".join(filter(None, (erection_summary(result) or delay_summary(result) or replay_summary(result)
+                                          for result in results)))
     if not answer:
         raise HTTPException(502, "모델이 답변을 생성하지 못했습니다. 질문을 짧게 다시 입력해 주세요.")
     names = [call[0]] if call else [fn.get("name", "") for fn in functions]
