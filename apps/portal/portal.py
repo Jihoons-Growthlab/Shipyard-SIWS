@@ -256,6 +256,8 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(404, {'message': '페이지가 없습니다.'})
         if urlsplit(self.path).path in ('/hull-progress', '/hull-progress/'):
             return self.send(200, (ROOT / 'hull-progress.html').read_bytes(), 'text/html')
+        if self.path == '/hull-progress/scene.js':
+            return self.send(200, (ROOT / 'hull-progress-scene.js').read_bytes(), 'text/javascript')
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/whatif', '/whatif/'):

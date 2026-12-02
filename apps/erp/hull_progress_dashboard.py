@@ -57,3 +57,82 @@ def read(db, granted_routes, *, as_of=None):
         item['erection_progress_pct'] = round(100 * item['completed_blocks'] / plan, 1) if plan else None
         rows.append(item)
     return {'as_of': day, 'hulls': rows}
+
+
+# One hull, block by block, for the 3D view: plan, latest inspection, optional geometry/details (own read rights).
+BLOCKS = """
+WITH inspections AS (
+    SELECT block, erect_day, inspection,
+           ROW_NUMBER() OVER (PARTITION BY block ORDER BY recorded_at DESC, id DESC) AS rank
+    FROM erection_records
+    WHERE erect_day <= ?
+)
+SELECT b.id AS block, p.baseline, p.forecast, i.erect_day, i.inspection,
+       g.x_min, g.x_max, g.y_min, g.y_max, g.z_min, g.z_max,
+       d.zone, d.assembly, d.weight_t
+FROM blocks b
+LEFT JOIN erection_plans p ON p.block = b.id
+LEFT JOIN inspections i ON i.block = b.id AND i.rank = 1
+LEFT JOIN block_geometry g ON g.block = b.id
+LEFT JOIN block_details d ON d.block = b.id
+WHERE b.hull = ?
+ORDER BY COALESCE(i.erect_day, p.forecast, '9999'), b.id
+"""
+STAGES = """
+WITH logged AS (
+    SELECT block_stage, SUM(manhours) AS hours, MAX(progress_pct) AS progress
+    FROM work_logs WHERE work_day <= ? GROUP BY block_stage
+)
+SELECT s.block, s.assembly_stage AS stage, s.planned_mh, s.forecast, s.actual,
+       COALESCE(l.hours, 0) AS actual_mh, COALESCE(l.progress, 0) AS progress_pct
+FROM block_stages s JOIN blocks b ON b.id = s.block
+LEFT JOIN logged l ON l.block_stage = s.id
+WHERE b.hull = ?
+ORDER BY s.block, s.baseline, s.id
+"""
+BOX = ('x_min', 'x_max', 'y_min', 'y_max', 'z_min', 'z_max')
+
+
+def status(block, day):
+    """done (latest inspection passed) · late (forecast before the day) · building (hours logged) · planned · unplanned."""
+    if block['inspection'] == '합격':
+        return 'done'
+    if not block['forecast']:
+        return 'unplanned'
+    if block['forecast'] < day:
+        return 'late'
+    return 'building' if block['actual_mh'] else 'planned'
+
+
+def read_hull(db, granted_routes, hull, *, as_of=None):
+    """Blocks of one hull with stage hours; two SQL statements whatever the block count."""
+    if not REQUIRED_ROUTES.issubset(granted_routes):
+        raise PermissionError('공수 진척, 탑재 계획과 검사 실적을 모두 조회할 권한이 필요합니다.')
+    if not hull or len(hull) > 40:
+        raise ValueError('호선을 지정하세요.')
+    day = (as_of or datetime.now(KST).date()).isoformat()
+    name = db.execute('SELECT name FROM hulls WHERE id = ?', (hull,)).fetchone()
+    if not name:
+        raise ValueError('등록되지 않은 호선입니다.')
+    geometry = 'block_geometry' in granted_routes
+    details = 'block_details' in granted_routes
+    stages = {}
+    for row in db.execute(STAGES, (day, hull)):
+        row = dict(row)
+        stages.setdefault(row.pop('block'), []).append(row)
+    blocks = []
+    for row in db.execute(BLOCKS, (day, hull)):
+        row = dict(row)
+        item = {'block': row['block'], 'baseline': row['baseline'], 'forecast': row['forecast'],
+                'erect_day': row['erect_day'], 'inspection': row['inspection'],
+                'stages': stages.get(row['block'], [])}
+        item['planned_mh'] = sum(stage['planned_mh'] for stage in item['stages'])
+        item['actual_mh'] = sum(stage['actual_mh'] for stage in item['stages'])
+        item['status'] = status(item, day)
+        if geometry and row['x_min'] is not None:
+            item['box'] = [row[key] for key in BOX]
+        if details and row['zone'] is not None:
+            item.update(zone=row['zone'], assembly=row['assembly'], weight_t=row['weight_t'])
+        blocks.append(item)
+    return {'as_of': day, 'hull': hull, 'name': name[0] if not hasattr(name, 'keys') else name['name'],
+            'geometry': geometry, 'blocks': blocks}

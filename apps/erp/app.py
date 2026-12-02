@@ -640,8 +640,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'id': user['id'], 'name': user['name'], 'group_id': user['group_id'], **granted})
                 return
             if table == hull_progress_dashboard.ROUTE:
+                hull = parse_qs(parts.query).get('hull', [None])[0]
                 with read_db() as db:
-                    payload = hull_progress_dashboard.read(db, granted['routes'])
+                    payload = (hull_progress_dashboard.read_hull(db, granted['routes'], hull) if hull is not None
+                               else hull_progress_dashboard.read(db, granted['routes']))
                 self.send(200, payload)
                 return
             if table == 'my_work':

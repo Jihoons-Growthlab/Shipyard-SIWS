@@ -96,3 +96,90 @@ class HullProgressDashboardTest(unittest.TestCase):
         finally:
             self.db.set_trace_callback(None)
         self.assertEqual(statements, [])
+
+
+class HullBlocksTest(unittest.TestCase):
+    ROUTES = dashboard.REQUIRED_ROUTES | {'block_geometry', 'block_details'}
+
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.addCleanup(self.db.close)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(app.SCHEMA)
+        self.db.execute("INSERT INTO hulls VALUES ('H1', '실적 호선')")
+        self.db.execute("INSERT INTO locations VALUES ('D1', '도크', '도크')")
+        self.db.execute("INSERT INTO centers VALUES ('C1', '센터', 8)")
+
+    def add(self, block, forecast='2026-12-05', hours=0, verdict=None, geometry=True):
+        self.db.execute("INSERT INTO blocks VALUES (?, 'H1', 'D1')", (block,))
+        for stage, planned in (('소조립', 10), ('탑재', 20)):
+            key = f'{block}-{stage}'
+            self.db.execute("INSERT INTO block_stages VALUES (?, ?, ?, 'C1', ?, '2026-11-01', '2026-11-01', NULL)",
+                            (key, block, stage, planned))
+        if hours:
+            self.db.execute("INSERT INTO work_logs VALUES (?, ?, '2026-11-29', ?, 60, NULL, NULL, '2026-11-29')",
+                            ('log-' + block, f'{block}-소조립', hours))
+            self.db.execute("INSERT INTO work_logs VALUES (?, ?, '2026-12-01', 99, 100, NULL, NULL, '2026-12-01')",
+                            ('future-' + block, f'{block}-소조립'))
+        if forecast:
+            self.db.execute("INSERT INTO erection_plans VALUES (?, ?, 'D1', '2026-11-20', ?, '')",
+                            ('plan-' + block, block, forecast))
+        if verdict:
+            self.db.execute("INSERT INTO erection_records VALUES (?, ?, 'D1', '2026-11-25', ?, '', '2026-11-25')",
+                            ('rec-' + block, block, verdict))
+        if geometry:
+            self.db.execute("INSERT INTO block_geometry VALUES (?, 0, 10, -5, 5, 0, 3, 0, 0, 0, '추정', NULL)", (block,))
+            self.db.execute("INSERT INTO block_details VALUES (?, '화물창', '대조립', 120, 'D-1')", (block,))
+
+    def read(self, routes=ROUTES, hull='H1'):
+        return dashboard.read_hull(self.db, routes, hull, as_of=date(2026, 11, 30))
+
+    def test_status_stage_hours_and_order(self):
+        self.add('done', forecast='2026-11-25', verdict='합격')
+        self.add('late', forecast='2026-11-28', verdict='불합격')
+        self.add('building', hours=7)
+        self.add('planned', forecast='2026-12-10')
+        self.add('unplanned', forecast=None, geometry=False)
+        result = self.read()
+        self.assertEqual((result['hull'], result['name'], result['geometry']), ('H1', '실적 호선', True))
+        by_id = {block['block']: block for block in result['blocks']}
+        self.assertEqual({key: block['status'] for key, block in by_id.items()},
+                         {'done': 'done', 'late': 'late', 'building': 'building', 'planned': 'planned',
+                          'unplanned': 'unplanned'})
+        self.assertEqual([block['block'] for block in result['blocks']][:2], ['done', 'late'])
+        building = by_id['building']
+        self.assertEqual((building['planned_mh'], building['actual_mh']), (30, 7))
+        self.assertEqual(building['stages'][0], {'stage': '소조립', 'planned_mh': 10, 'forecast': '2026-11-01',
+                                                 'actual': None, 'actual_mh': 7, 'progress_pct': 60})
+        self.assertEqual(by_id['done']['box'], [0, 10, -5, 5, 0, 3])
+        self.assertEqual(by_id['done']['zone'], '화물창')
+        self.assertNotIn('box', by_id['unplanned'])
+
+    def test_geometry_and_details_need_their_own_read_rights(self):
+        self.add('one')
+        block = self.read(dashboard.REQUIRED_ROUTES)['blocks'][0]
+        self.assertNotIn('box', block)
+        self.assertNotIn('zone', block)
+        self.assertFalse(self.read(dashboard.REQUIRED_ROUTES)['geometry'])
+
+    def test_statement_count_does_not_grow_with_blocks(self):
+        def count():
+            statements = []
+            self.db.set_trace_callback(statements.append)
+            try:
+                self.read()
+            finally:
+                self.db.set_trace_callback(None)
+            return len(statements)
+        self.add('first', hours=3)
+        before = count()
+        for index in range(120):
+            self.add(f'b{index}', hours=2)
+        self.assertEqual((before, count()), (3, 3))
+
+    def test_rejects_missing_rights_and_unknown_hull(self):
+        with self.assertRaises(PermissionError):
+            self.read(dashboard.REQUIRED_ROUTES - {'erection_records'})
+        for hull in ('', 'NOPE'):
+            with self.subTest(hull=hull), self.assertRaises(ValueError):
+                self.read(hull=hull)

@@ -4,158 +4,669 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>호선 진척 대시보드 · SIWS</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <link rel="stylesheet" href="/design/siws.css">
 <script src="/design/siws-theme.js"></script>
 <style>
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--siws-bg-page); color: var(--siws-text); font: var(--siws-text-base)/1.5 var(--siws-font-sans); }
-main { max-width: 76rem; margin: auto; padding: calc(var(--siws-header-h) + var(--siws-space-6)) var(--siws-space-4) var(--siws-space-8); }
-.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--siws-space-3); margin-bottom: var(--siws-space-5); }
-h1, h2, p { margin: 0; }
-h1 { font-size: var(--siws-text-3xl); }
-h2 { font-size: var(--siws-text-xl); margin-bottom: var(--siws-space-3); }
-.note { color: var(--siws-text-secondary); font-size: var(--siws-text-sm); }
-section { margin-top: var(--siws-space-4); }
-.siws-table-wrap { max-height: 32rem; }
-th, td { white-space: nowrap; }
-.chart { display: grid; gap: var(--siws-space-4); padding: 0; margin: var(--siws-space-5) 0 0; list-style: none; }
-.chart strong { overflow-wrap: anywhere; }
-.series { display: grid; grid-template-columns: 1fr auto; gap: var(--siws-space-1) var(--siws-space-2); align-items: center; margin-top: var(--siws-space-1); }
-.series span { font-size: var(--siws-text-sm); font-variant-numeric: tabular-nums; }
-.track { position: relative; height: var(--siws-space-2); background: var(--siws-bg-muted); border-radius: var(--siws-radius-pill); }
-.fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--siws-plan); }
-.actual .fill { background: var(--siws-done); }
-@media (max-width: 640px) {
-  main { padding-top: calc(var(--siws-header-h) + var(--siws-space-12)); }
-  h1 { font-size: var(--siws-text-2xl); }
+h1, h2, h3, p { margin: 0; }
+#status[hidden] { display: none; }
+.wrap { max-width: var(--siws-content-max); margin: auto; padding: 0 var(--siws-space-5); }
+.muted { color: var(--siws-text-secondary); font-size: var(--siws-text-sm); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Hero: yard photo under a fixed dark wash (photo background is a fixed-colour exception) */
+.hero { position: relative; overflow: hidden; color: var(--siws-dark-text); background: var(--siws-brand-navy); }
+.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; transform: scale(1.04);
+  animation: hero-settle var(--siws-dur-camera) var(--siws-ease-out) both; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, var(--siws-bg-hud) 20%, transparent 85%); }
+.hero .wrap { position: relative; z-index: var(--siws-z-raised); padding-block: var(--siws-space-10) var(--siws-space-8); }
+.eyebrow { display: inline-flex; align-items: center; gap: var(--siws-space-2); font-size: var(--siws-text-xs); font-weight: var(--siws-weight-bold); letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+.hero h1 { margin-top: var(--siws-space-2); font-size: var(--siws-text-3xl); font-weight: var(--siws-weight-heavy); letter-spacing: -.01em; }
+.hero .lede { max-width: 40rem; margin-top: var(--siws-space-2); opacity: .85; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--siws-space-3); margin-top: var(--siws-space-6); }
+.kpi { padding: var(--siws-space-4); border-radius: var(--siws-radius-lg); background: var(--siws-bg-hud); border: 1px solid var(--siws-dark-border);
+  animation: siws-rise-in var(--siws-dur-base) var(--siws-ease-out) both; }
+.kpi:nth-child(2) { animation-delay: 60ms; } .kpi:nth-child(3) { animation-delay: 120ms; } .kpi:nth-child(4) { animation-delay: 180ms; }
+.kpi span { display: block; font-size: var(--siws-text-xs); color: var(--siws-dark-text-dim); }
+.kpi strong { display: block; margin-top: var(--siws-space-1); font-size: var(--siws-text-2xl); font-weight: var(--siws-weight-heavy); font-variant-numeric: tabular-nums; }
+.kpi small { color: var(--siws-dark-text-dim); font-size: var(--siws-text-xs); }
+.kpi[data-tone="done"] strong { color: var(--siws-dark-normal); }
+.kpi[data-tone="late"] strong { color: var(--siws-dark-alarm); }
+.hero-actions { position: absolute; top: var(--siws-space-5); right: var(--siws-space-5); z-index: var(--siws-z-raised); }
+.hero-actions .siws-btn { background: var(--siws-bg-hud); color: var(--siws-dark-text); border-color: var(--siws-dark-border); }
+
+/* Hull rail */
+.rail-head { display: flex; align-items: end; justify-content: space-between; gap: var(--siws-space-3); margin: var(--siws-space-6) 0 var(--siws-space-3); }
+.rail-head h2, .card-head h2 { font-size: var(--siws-text-lg); }
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(212px, 1fr); gap: var(--siws-space-3); overflow-x: auto; padding: 2px 2px var(--siws-space-3); scroll-snap-type: x proximity; }
+.hull { display: grid; grid-template-columns: auto 1fr; gap: var(--siws-space-1) var(--siws-space-3); align-items: center; min-height: var(--siws-touch-target);
+  padding: var(--siws-space-3); text-align: left; color: inherit; font: inherit; cursor: pointer; scroll-snap-align: start;
+  border: 1px solid var(--siws-line); border-radius: var(--siws-radius-lg); background: var(--siws-bg-surface); box-shadow: var(--siws-shadow-xs);
+  transition: border-color var(--siws-dur-fast) var(--siws-ease-standard), box-shadow var(--siws-dur-fast) var(--siws-ease-standard); }
+.hull:hover { border-color: var(--siws-action-border-strong); box-shadow: var(--siws-shadow-sm); }
+.hull:focus-visible { outline: 2px solid var(--siws-focus); outline-offset: 2px; }
+.hull[aria-pressed="true"] { border-color: var(--siws-action); box-shadow: inset 0 0 0 1px var(--siws-action), var(--siws-shadow-sm); background: var(--siws-action-tint); }
+.hull .ring { grid-row: span 2; width: 52px; height: 52px; }
+.ring circle { fill: none; stroke-width: 6; }
+.ring .track { stroke: var(--siws-bg-muted); }
+.ring .value { stroke: var(--siws-done); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dashoffset var(--siws-dur-camera) var(--siws-ease-out); }
+.ring text { fill: var(--siws-text); font: var(--siws-weight-bold) 13px var(--siws-font-sans); text-anchor: middle; dominant-baseline: central; }
+.hull b { font-size: var(--siws-text-sm); }
+.hull small { display: block; color: var(--siws-text-secondary); font-size: var(--siws-text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.hull .tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--siws-space-1); }
+
+/* 3D stage: a dark scene; panels float at the edges and never cover the middle */
+.stage { position: relative; height: clamp(420px, 64vh, 720px); border-radius: var(--siws-radius-xl); overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 10%, var(--siws-dark-surface), var(--siws-brand-navy)); box-shadow: var(--siws-shadow-md); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+.stage canvas[hidden] { display: none; }
+.stage .siws-floating--dark { border: 1px solid var(--siws-dark-border); color: var(--siws-dark-text); }
+.panel-title { top: var(--siws-space-4); left: var(--siws-space-4); max-width: min(360px, calc(100% - 32px)); }
+.panel-title h2 { font-size: var(--siws-text-lg); }
+.panel-title p { color: var(--siws-dark-text-dim); font-size: var(--siws-text-xs); margin-top: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--siws-space-1); margin-top: var(--siws-space-3); padding: 0; list-style: none; }
+.legend button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--siws-space-2); border-radius: var(--siws-radius-pill);
+  border: 1px solid var(--siws-dark-border); background: transparent; color: var(--siws-dark-text); font: var(--siws-weight-medium) var(--siws-text-xs) var(--siws-font-sans); cursor: pointer;
+  transition: opacity var(--siws-dur-fast) var(--siws-ease-standard), background-color var(--siws-dur-fast) var(--siws-ease-standard); }
+.legend button:hover { background: var(--siws-dark-surface); }
+.legend button[aria-pressed="false"] { opacity: .45; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.legend button[data-state="planned"] i, .legend button[data-state="building"] i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+.panel-view { top: var(--siws-space-4); right: var(--siws-space-4); display: flex; gap: var(--siws-space-1); padding: var(--siws-space-1); }
+.panel-view button { min-width: var(--siws-touch-target); min-height: 36px; padding: 0 var(--siws-space-2); border: 0; border-radius: var(--siws-radius-md);
+  background: transparent; color: var(--siws-dark-text); font: var(--siws-weight-medium) var(--siws-text-xs) var(--siws-font-sans); cursor: pointer; }
+.panel-view button:hover, .panel-view button[aria-pressed="true"] { background: var(--siws-dark-surface); }
+.timeline { left: var(--siws-space-4); right: var(--siws-space-4); bottom: var(--siws-space-4); display: grid; grid-template-columns: auto 1fr auto; gap: var(--siws-space-3); align-items: center; }
+.play { width: var(--siws-touch-target); height: var(--siws-touch-target); border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: var(--siws-action); color: var(--siws-text-inverse); transition: background-color var(--siws-dur-fast) var(--siws-ease-standard); }
+.play:hover { background: var(--siws-action-hover); }
+.play:focus-visible, .timeline input:focus-visible, .legend button:focus-visible, .panel-view button:focus-visible { outline: 2px solid var(--siws-focus); outline-offset: 2px; }
+.play svg { width: 20px; height: 20px; }
+.track-wrap { position: relative; }
+.timeline input { width: 100%; accent-color: var(--siws-action); }
+.today-tick { position: absolute; top: -14px; translate: -50% 0; font-size: var(--siws-text-2xs); color: var(--siws-dark-text-dim); pointer-events: none; white-space: nowrap; }
+.today-tick::after { content: ""; display: block; width: 2px; height: 8px; margin: 1px auto 0; background: var(--siws-dark-accent); }
+.date { min-width: 118px; text-align: right; }
+.date strong { display: block; font-size: var(--siws-text-md); font-variant-numeric: tabular-nums; }
+.date span { font-size: var(--siws-text-2xs); color: var(--siws-dark-text-dim); }
+.detail { top: 96px; right: var(--siws-space-4); width: min(320px, calc(100% - 32px)); max-height: calc(100% - 200px); overflow: auto;
+  animation: siws-rise-in var(--siws-dur-base) var(--siws-ease-out); }
+.detail[hidden] { display: none; }
+.detail header { display: flex; align-items: start; justify-content: space-between; gap: var(--siws-space-2); }
+.detail h3 { font-size: var(--siws-text-md); }
+.detail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--siws-space-3); margin: var(--siws-space-3) 0; font-size: var(--siws-text-xs); }
+.detail dt { color: var(--siws-dark-text-dim); }
+.detail dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.detail .close { width: 32px; height: 32px; border: 0; border-radius: var(--siws-radius-md); background: transparent; color: var(--siws-dark-text); cursor: pointer; font-size: var(--siws-text-lg); line-height: 1; }
+.detail .close:hover { background: var(--siws-dark-surface); }
+.stages { display: grid; gap: var(--siws-space-2); padding: 0; margin: 0; list-style: none; }
+.stages li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--siws-space-2); font-size: var(--siws-text-xs); }
+.bar { grid-column: 1 / -1; height: 6px; border-radius: var(--siws-radius-pill); background: var(--siws-dark-border); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; border-radius: inherit; background: var(--siws-dark-normal); transform-origin: left; transform: scaleX(var(--p));
+  animation: grow var(--siws-dur-slow) var(--siws-ease-out) both; }
+.tip { position: absolute; }
+.stage-note { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--siws-space-6); color: var(--siws-dark-text-dim); text-align: center; }
+.stage-note[hidden] { display: none; }
+
+/* Fallback when there is no 3D geometry or WebGL: block tiles in erection order */
+.tiles { position: absolute; inset: 120px var(--siws-space-4) 96px; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); align-content: start; gap: 6px; overflow: auto; }
+.tiles[hidden] { display: none; }
+.tiles button { min-height: 44px; border-radius: var(--siws-radius-sm); border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--siws-dark-text);
+  font: var(--siws-text-2xs) var(--siws-font-mono); cursor: pointer; animation: siws-fade-in var(--siws-dur-base) var(--siws-ease-out) both; }
+.tiles button[data-ghost] { background: transparent; border-style: dashed; opacity: .6; }
+
+/* Below the stage */
+.grid2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--siws-space-4); margin: var(--siws-space-4) 0 var(--siws-space-10); }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--siws-space-2); margin-bottom: var(--siws-space-4); }
+.flow { display: grid; gap: var(--siws-space-3); padding: 0; margin: 0; list-style: none; }
+.flow li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: var(--siws-space-3); align-items: center; font-size: var(--siws-text-sm); }
+.flow .meter { position: relative; height: 12px; border-radius: var(--siws-radius-pill); background: var(--siws-bg-muted); overflow: hidden; }
+.flow .meter i { position: absolute; inset: 0; border-radius: inherit; transform-origin: left; transform: scaleX(var(--p)); animation: grow var(--siws-dur-camera) var(--siws-ease-out) both; }
+.flow .meter .plan { background: var(--siws-action-tint); box-shadow: inset 0 0 0 1px var(--siws-action-border); }
+.flow .meter .done { background: var(--siws-done); }
+.flow .meter .over { background: var(--siws-late); }
+.flow span { min-width: 4.5rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--siws-text-secondary); font-size: var(--siws-text-xs); }
+.siws-table-wrap { max-height: 26rem; }
+.siws-table tbody tr { cursor: pointer; }
+.siws-table th, .siws-table td { white-space: nowrap; }
+.mini { display: inline-block; width: 72px; height: 6px; margin-right: var(--siws-space-2); vertical-align: middle; border-radius: var(--siws-radius-pill); background: var(--siws-bg-muted); overflow: hidden; }
+.mini i { display: block; height: 100%; background: var(--siws-done); transform-origin: left; transform: scaleX(var(--p)); }
+#gate { margin: var(--siws-space-8) auto; max-width: 32rem; }
+#gate[hidden] { display: none; }
+
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes hero-settle { from { transform: scale(1.1); opacity: 0; } }
+@media (max-width: 960px) {
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 0 var(--siws-space-3); }
+  .hero .wrap { padding-block: var(--siws-space-8) var(--siws-space-6); }
+  .hero h1 { font-size: var(--siws-text-2xl); }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage { height: 72vh; border-radius: var(--siws-radius-lg); }
+  .panel-view { top: auto; bottom: 132px; right: var(--siws-space-3); }
+  .panel-title { left: var(--siws-space-3); top: var(--siws-space-3); }
+  .timeline { left: var(--siws-space-3); right: var(--siws-space-3); bottom: var(--siws-space-3); grid-template-columns: auto 1fr; }
+  .date { grid-column: 1 / -1; grid-row: 1; text-align: left; display: flex; gap: var(--siws-space-2); align-items: baseline; }
+  .detail { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 60%; border-radius: var(--siws-radius-xl) var(--siws-radius-xl) 0 0; z-index: var(--siws-z-drawer); }
+  .flow li { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
+  .card-head { flex-wrap: wrap; }
+  .rail { grid-auto-columns: minmax(200px, 78%); }
+  .tiles { inset: 140px var(--siws-space-3) 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero img, .kpi, .bar i, .flow .meter i, .tiles button, .detail { animation: none; }
 }
 </style>
 </head>
 <body>
-<header class="siws-header">
-  <a class="hoon-lockup" href="/" aria-label="Hoon Heavy Industries">
-    <span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt=""> <b>oon</b></span>
-    <span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span>
-  </a>
-  <nav class="siws-nav" aria-label="주 메뉴">
-    <a href="/">포털 홈</a>
-    <a href="/control">생산 관제</a>
-    <a href="/erp/">생산관리 ERP</a>
-    <a href="/twin/">디지털 트윈</a>
-    <a href="/shuttle/">야드 셔틀</a>
-  </nav>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="hoon-ink" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values=".973 0 0 0 .027  0 .639 0 0 .361  0 0 .596 0 .404  0 0 0 1 0"/>
+  </filter>
+</svg>
+<header>
+  <a class="brand" href="/"><span class="hoon-lockup" role="img" aria-label="Hoon Heavy Industries"><span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt="" width="42" height="42"><b>oon</b></span><span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span></span></a>
+<nav class="siws-nav" aria-label="SIWS 화면 이동">
+  <a href="/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
+  <a href="/control"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산 관제</span></a>
+  <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
+  <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
+  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+</nav>
   <div class="siws-session"><a class="siws-session-action" id="session" href="/">로그인</a></div>
 </header>
 <main>
-  <div class="heading">
-    <div><h1>호선 진척 대시보드</h1><p class="note" id="as-of">공수 실적과 탑재 일정을 호선별로 확인합니다.</p></div>
-    <button id="refresh" class="siws-btn siws-btn--secondary" type="button">새로고침</button>
-  </div>
-  <p id="status" class="siws-empty" role="status"></p>
-  <div id="results" hidden>
-    <section class="siws-card" aria-labelledby="summary-title">
-      <h2 id="summary-title">호선별 진척</h2>
-      <div class="siws-table-wrap" tabindex="0" role="region" aria-label="호선별 진척 표">
-        <table class="siws-table">
-          <thead><tr><th scope="col">호선</th><th scope="col" class="num">계획 공수</th><th scope="col" class="num">실적 공수</th><th scope="col" class="num">탑재 진척률</th><th scope="col" class="num">지연 블록</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
+  <section class="hero" aria-labelledby="page-title">
+    <img src="/production-control.jpg" alt="" aria-hidden="true">
+    <div class="hero-actions"><button id="refresh" class="siws-btn siws-btn--sm" type="button">새로고침</button></div>
+    <div class="wrap">
+      <span class="eyebrow">Hull Progress · <span id="as-of">기준일 확인 중</span></span>
+      <h1 id="page-title">호선 진척 대시보드</h1>
+      <p class="lede">블록이 실제로 쌓인 모습으로 호선별 탑재 진척을 봅니다. 재생하면 탑재 실적과 남은 계획이 날짜순으로 올라갑니다.</p>
+      <div class="kpis" id="kpis" aria-live="polite">
+        <div class="kpi" data-tone="done"><span>전체 탑재 진척률</span><strong data-kpi="erection">—</strong><small data-kpi-note="erection"></small></div>
+        <div class="kpi"><span>공수 실적 / 계획</span><strong data-kpi="hours">—</strong><small data-kpi-note="hours"></small></div>
+        <div class="kpi" data-tone="late"><span>지연 블록</span><strong data-kpi="late">—</strong><small data-kpi-note="late"></small></div>
+        <div class="kpi"><span>탑재 진행 호선</span><strong data-kpi="active">—</strong><small data-kpi-note="active"></small></div>
       </div>
-      <p class="note">탑재 진척률은 계획 블록 중 최신 검사 합격 비율입니다. 최신 예정일이 지난 미완료 블록을 지연으로 집계합니다.</p>
-    </section>
-    <section class="siws-card" aria-labelledby="chart-title">
-      <h2 id="chart-title">계획·실적 공수 비교</h2>
-      <p class="note" id="chart-scale"></p>
-      <ul class="chart" id="chart"></ul>
-    </section>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <p id="status" class="siws-empty" role="status" hidden></p>
+    <section class="siws-card" id="gate" hidden aria-live="polite"></section>
+
+    <div id="results" hidden>
+      <div class="rail-head"><h2>호선</h2><p class="muted">카드를 누르면 아래 3D 화면이 바뀝니다. 원은 탑재 진척률입니다.</p></div>
+      <div class="rail" id="rail" role="group" aria-label="호선 선택"></div>
+
+      <section class="stage" id="stage" aria-labelledby="hull-title">
+        <canvas id="scene" aria-label="블록 3D 탑재 현황. 끌어서 돌리고 휠이나 두 손가락으로 확대합니다." role="img"></canvas>
+        <div class="tiles" id="tiles" hidden role="group" aria-label="블록 목록"></div>
+        <p class="stage-note" id="stage-note" hidden></p>
+        <div class="siws-floating siws-floating--dark panel-title">
+          <h2 id="hull-title">호선</h2>
+          <p id="hull-sub"></p>
+          <ul class="legend" id="legend" aria-label="블록 상태 표시"></ul>
+        </div>
+        <div class="siws-floating siws-floating--dark panel-view" role="group" aria-label="시점">
+          <button type="button" data-view="iso" aria-pressed="true">사선</button>
+          <button type="button" data-view="side" aria-pressed="false">측면</button>
+          <button type="button" data-view="top" aria-pressed="false">평면</button>
+        </div>
+        <aside class="siws-floating siws-floating--dark detail" id="detail" hidden aria-live="polite"></aside>
+        <div class="siws-floating siws-floating--dark timeline">
+          <button class="play" id="play" type="button" aria-label="탑재 순서 재생">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <div class="track-wrap"><input id="day" type="range" min="0" max="0" value="0" step="1" aria-label="기준 날짜"><span class="today-tick" id="today-tick">오늘</span></div>
+          <div class="date"><strong id="day-label">—</strong><span id="day-count"></span></div>
+        </div>
+        <div class="siws-tooltip tip" id="tip" hidden></div>
+      </section>
+
+      <div class="grid2">
+        <section class="siws-card" aria-labelledby="flow-title">
+          <div class="card-head"><h2 id="flow-title">공정 단계별 공수</h2><span class="muted" id="flow-note"></span></div>
+          <ul class="flow" id="flow"></ul>
+        </section>
+        <section class="siws-card" aria-labelledby="table-title">
+          <div class="card-head"><h2 id="table-title">호선 비교</h2><span class="muted">행을 누르면 3D로 봅니다</span></div>
+          <div class="siws-table-wrap" tabindex="0" role="region" aria-label="호선별 진척 표">
+            <table class="siws-table">
+              <thead><tr><th scope="col">호선</th><th scope="col" class="num">탑재 진척</th><th scope="col" class="num">계획 공수</th><th scope="col" class="num">실적 공수</th><th scope="col" class="num">지연</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p class="muted" style="margin-top: var(--siws-space-3)">탑재 진척률은 계획 블록 중 최신 검사 합격 비율입니다. 최신 예정일이 지난 미완료 블록을 지연으로 집계합니다.</p>
+        </section>
+      </div>
+    </div>
   </div>
 </main>
-<script>
-'use strict';
+<script type="module">
 const get = id => document.getElementById(id);
 const format = new Intl.NumberFormat('ko-KR');
-function element(tag, label, className) {
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const STAGE_ORDER = ['절단·가공', '소조립', '중조립', '대조립', '선행탑재(PE)', '탑재'];
+const STATES = {
+  done: {label: '탑재 완료', token: '--siws-done'},
+  late: {label: '지연', token: '--siws-late'},
+  scheduled: {label: '계획상 탑재', token: '--siws-forecast'},
+  building: {label: '제작 중', token: '--siws-info-solid'},
+  planned: {label: '예정', token: '--siws-plan'},
+};
+const DAY = 86400000;
+const token = (() => { try { return sessionStorage.getItem('shipyard-token') || ''; } catch { return ''; } })();
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const node = (tag, text, className) => {
   const el = document.createElement(tag);
-  if (label !== undefined) el.textContent = label;
+  if (text !== undefined && text !== null) el.textContent = text;
   if (className) el.className = className;
   return el;
+};
+const toDay = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / DAY);
+const fromDay = n => new Date(n * DAY).toISOString().slice(0, 10);
+const shortName = hull => (hull.name || '').replace(hull.hull, '').replace(/^\s*·\s*/, '') || hull.hull;
+
+let fleet = null, current = null, view = null, viewLoading = null;
+const hidden = new Set();
+
+async function api(path) {
+  const response = await fetch('/api/' + path, {headers: {Authorization: 'Bearer ' + token}, signal: AbortSignal.timeout(15000)});
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(body.error || {401: '로그인이 만료되었습니다. 포털에서 다시 로그인해 주세요.'}[response.status] || '호선 진척을 불러오지 못했습니다.');
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
 }
+
 function status(message, failure = false) {
   const el = get('status');
   el.className = failure ? 'siws-error' : 'siws-empty';
-  el.textContent = message;
+  el.replaceChildren();
+  if (message) el.append(node('strong', message));
   el.hidden = !message;
 }
-function series(label, value, maximum, actual) {
-  const item = element('div', undefined, actual ? 'series actual' : 'series');
-  const track = element('div', undefined, 'track');
-  track.setAttribute('aria-hidden', 'true');
-  const fill = element('div', undefined, 'fill');
-  fill.style.width = (maximum ? 100 * value / maximum : 0) + '%';
-  track.append(fill);
-  item.append(track, element('span', label + ' ' + format.format(value) + ' MH'));
-  return item;
+
+function gate(title, reason) {
+  const el = get('gate');
+  const back = Object.assign(node('a', '포털로 돌아가기', 'siws-btn siws-btn--secondary'), {href: '/'});
+  el.replaceChildren(node('h2', title), Object.assign(node('p', reason, 'muted'), {style: 'margin: var(--siws-space-2) 0 var(--siws-space-4)'}), back);
+  el.hidden = false;
+  get('results').hidden = true;
 }
-function render(data) {
-  const rows = document.createDocumentFragment();
-  const chart = document.createDocumentFragment();
-  const maximum = data.hulls.reduce((max, hull) => Math.max(max, hull.planned_mh, hull.actual_mh), 0);
-  for (const hull of data.hulls) {
-    const title = hull.name === hull.hull ? hull.hull : hull.hull + ' · ' + hull.name;
-    const row = element('tr');
-    const heading = element('th', title);
-    heading.scope = 'row';
-    const progress = hull.planned_blocks
-      ? format.format(hull.erection_progress_pct) + '% (' + hull.completed_blocks + '/' + hull.planned_blocks + ')'
-      : '—';
-    const delay = element('td', undefined, 'num');
-    const badge = element('span', format.format(hull.delayed_blocks) + '개', 'siws-badge');
+
+// Numbers count up once when data arrives (feedback, not decoration); instant with reduced motion.
+function countUp(el, value, suffix = '', digits = 0) {
+  const show = v => { el.textContent = (digits ? v.toFixed(digits) : format.format(Math.round(v))) + suffix; };
+  if (reduced.matches || !Number.isFinite(value)) { show(value || 0); return; }
+  const start = performance.now(), length = 900;
+  const step = now => {
+    const t = Math.min(1, (now - start) / length);
+    show(value * (1 - Math.pow(1 - t, 3)));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function ring(percent) {
+  const ns = 'http://www.w3.org/2000/svg', r = 22, c = 2 * Math.PI * r;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 52 52');
+  svg.setAttribute('class', 'ring');
+  svg.setAttribute('aria-hidden', 'true');
+  const circle = cls => {
+    const el = document.createElementNS(ns, 'circle');
+    Object.entries({cx: 26, cy: 26, r, class: cls}).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  };
+  const value = circle('value');
+  value.setAttribute('stroke-dasharray', c);
+  value.setAttribute('stroke-dashoffset', c);
+  const label = document.createElementNS(ns, 'text');
+  label.setAttribute('x', 26); label.setAttribute('y', 26);
+  label.textContent = percent === null ? '—' : Math.round(percent) + '';
+  svg.append(circle('track'), value, label);
+  requestAnimationFrame(() => requestAnimationFrame(() => value.setAttribute('stroke-dashoffset', c * (1 - (percent || 0) / 100))));
+  return svg;
+}
+
+function renderFleet(data) {
+  fleet = data;
+  const hulls = data.hulls;
+  const sum = key => hulls.reduce((total, hull) => total + (hull[key] || 0), 0);
+  const planned = sum('planned_blocks'), completed = sum('completed_blocks');
+  const pm = sum('planned_mh'), am = sum('actual_mh');
+  const active = hulls.filter(h => h.completed_blocks > 0 && h.completed_blocks < h.planned_blocks).length;
+  get('as-of').textContent = data.as_of + ' 기준';
+  countUp(document.querySelector('[data-kpi="erection"]'), planned ? 100 * completed / planned : 0, '%', 1);
+  document.querySelector('[data-kpi-note="erection"]').textContent = `블록 ${format.format(completed)} / ${format.format(planned)}`;
+  countUp(document.querySelector('[data-kpi="hours"]'), pm ? 100 * am / pm : 0, '%', 1);
+  document.querySelector('[data-kpi-note="hours"]').textContent = `${format.format(Math.round(am / 1000))}k / ${format.format(Math.round(pm / 1000))}k MH`;
+  countUp(document.querySelector('[data-kpi="late"]'), sum('delayed_blocks'), '개');
+  document.querySelector('[data-kpi-note="late"]').textContent = `${hulls.filter(h => h.delayed_blocks).length}개 호선`;
+  countUp(document.querySelector('[data-kpi="active"]'), active, '척');
+  document.querySelector('[data-kpi-note="active"]').textContent = `등록 ${hulls.length}척 중`;
+
+  const rail = document.createDocumentFragment(), rows = document.createDocumentFragment();
+  for (const hull of hulls) {
+    const card = node('button', null, 'hull');
+    card.type = 'button';
+    card.dataset.hull = hull.hull;
+    card.setAttribute('aria-pressed', 'false');
+    card.setAttribute('aria-label', `${hull.hull} 탑재 진척 ${hull.erection_progress_pct ?? '없음'}%, 지연 ${hull.delayed_blocks}개`);
+    const name = node('div');
+    name.append(node('b', hull.hull), node('small', shortName(hull)));
+    const tags = node('div', null, 'tags');
+    const blocks = node('span', hull.planned_blocks ? `블록 ${hull.completed_blocks}/${hull.planned_blocks}` : '탑재 계획 없음', 'siws-badge');
+    blocks.dataset.tone = hull.planned_blocks && hull.completed_blocks === hull.planned_blocks ? 'success' : 'neutral';
+    tags.append(blocks);
+    if (hull.delayed_blocks) { const late = node('span', `지연 ${hull.delayed_blocks}`, 'siws-badge'); late.dataset.tone = 'danger'; tags.append(late); }
+    card.append(ring(hull.erection_progress_pct), name, tags);
+    card.addEventListener('click', () => selectHull(hull.hull));
+    rail.append(card);
+
+    const row = node('tr');
+    row.dataset.hull = hull.hull;
+    const head = node('th', hull.hull); head.scope = 'row';
+    const progress = node('td', null, 'num');
+    if (hull.planned_blocks) {
+      const mini = node('span', null, 'mini'); const fill = node('i'); fill.style.setProperty('--p', (hull.erection_progress_pct || 0) / 100);
+      mini.append(fill); progress.append(mini, `${format.format(hull.erection_progress_pct)}%`);
+    } else progress.textContent = '—';
+    const late = node('td', null, 'num');
+    const badge = node('span', format.format(hull.delayed_blocks) + '개', 'siws-badge');
     badge.dataset.tone = hull.delayed_blocks ? 'danger' : 'neutral';
-    delay.append(badge);
-    row.append(heading, element('td', format.format(hull.planned_mh) + ' MH', 'num'),
-      element('td', format.format(hull.actual_mh) + ' MH', 'num'), element('td', progress, 'num'), delay);
+    late.append(badge);
+    row.append(head, progress, node('td', format.format(hull.planned_mh) + ' MH', 'num'), node('td', format.format(hull.actual_mh) + ' MH', 'num'), late);
+    row.addEventListener('click', () => { selectHull(hull.hull); get('stage').scrollIntoView({behavior: reduced.matches ? 'auto' : 'smooth', block: 'center'}); });
     rows.append(row);
-    const item = element('li');
-    item.append(element('strong', title), series('계획', hull.planned_mh, maximum, false),
-      series('실적', hull.actual_mh, maximum, true));
-    chart.append(item);
   }
+  get('rail').replaceChildren(rail);
   get('rows').replaceChildren(rows);
-  get('chart').replaceChildren(chart);
-  get('as-of').textContent = data.as_of + ' 기준 · 한국 시간';
-  get('chart-scale').textContent = '공통 축 0–' + format.format(maximum) + ' MH';
-  get('results').hidden = !data.hulls.length;
-  status(data.hulls.length ? '' : '등록된 호선이 없습니다.');
+  get('results').hidden = !hulls.length;
+  status(hulls.length ? '' : '등록된 호선이 없습니다.');
 }
+
+// The hull to open first: one mid-erection, else the one with the most planned blocks.
+function firstHull(hulls) {
+  const requested = new URLSearchParams(location.search).get('hull');
+  if (requested && hulls.some(h => h.hull === requested)) return requested;
+  const active = hulls.filter(h => h.planned_blocks && h.completed_blocks < h.planned_blocks)
+    .sort((a, b) => (b.delayed_blocks + b.completed_blocks) - (a.delayed_blocks + a.completed_blocks));
+  return (active[0] || [...hulls].sort((a, b) => b.planned_blocks - a.planned_blocks)[0])?.hull;
+}
+
+// Status of a block on a chosen day: what had been erected, what was overdue, what was due by then.
+function stateOn(block, day, today) {
+  const erected = block.erect_day && block.inspection === '합격' ? toDay(block.erect_day) : null;
+  if (erected !== null && erected <= day) return 'done';
+  const due = block.forecast ? toDay(block.forecast) : null;
+  if (due !== null && due < Math.min(day, today + 1) && due < today) return 'late';
+  if (due !== null && due <= day && day > today) return 'scheduled';
+  return block.status === 'building' ? 'building' : 'planned';
+}
+
+function renderFlow(detail) {
+  const totals = new Map();
+  for (const block of detail.blocks) for (const stage of block.stages) {
+    const t = totals.get(stage.stage) || {planned: 0, actual: 0};
+    t.planned += stage.planned_mh; t.actual += stage.actual_mh;
+    totals.set(stage.stage, t);
+  }
+  const names = [...STAGE_ORDER.filter(n => totals.has(n)), ...[...totals.keys()].filter(n => !STAGE_ORDER.includes(n))];
+  const list = document.createDocumentFragment();
+  const max = Math.max(1, ...[...totals.values()].map(t => Math.max(t.planned, t.actual)));
+  names.forEach((name, index) => {
+    const t = totals.get(name);
+    const li = node('li');
+    const meter = node('div', null, 'meter');
+    meter.setAttribute('role', 'img');
+    meter.setAttribute('aria-label', `${name} 계획 ${format.format(t.planned)} MH, 실적 ${format.format(t.actual)} MH`);
+    const plan = node('i', null, 'plan'); plan.style.setProperty('--p', t.planned / max);
+    const done = node('i', null, t.actual > t.planned ? 'over' : 'done'); done.style.setProperty('--p', Math.min(t.actual, Math.max(t.planned, t.actual)) / max);
+    done.style.animationDelay = plan.style.animationDelay = (index * 60) + 'ms';
+    meter.append(plan, done);
+    li.append(node('b', name), meter, node('span', t.planned ? Math.round(100 * t.actual / t.planned) + '%' : '—'));
+    list.append(li);
+  });
+  get('flow').replaceChildren(list);
+  get('flow-note').textContent = names.length ? `${detail.hull} · 회색 틀이 계획, 채움이 실적` : '';
+  if (!names.length) get('flow').replaceChildren(node('li', '공정 단계 계획이 없습니다.', 'muted'));
+}
+
+function legendCounts(detail, day, today) {
+  const counts = Object.fromEntries(Object.keys(STATES).map(k => [k, 0]));
+  for (const block of detail.blocks) counts[stateOn(block, day, today)]++;
+  const list = document.createDocumentFragment();
+  for (const [key, meta] of Object.entries(STATES)) {
+    if (!counts[key] && key === 'scheduled') continue;
+    const li = node('li');
+    const button = node('button', null);
+    button.type = 'button';
+    button.dataset.state = key;
+    button.style.setProperty('--c', `var(${meta.token})`);
+    button.setAttribute('aria-pressed', String(!hidden.has(key)));
+    button.append(node('i'), `${meta.label} ${counts[key]}`);
+    button.addEventListener('click', () => {
+      hidden.has(key) ? hidden.delete(key) : hidden.add(key);
+      button.setAttribute('aria-pressed', String(!hidden.has(key)));
+      view?.applyFilter(hidden);
+      renderTiles();
+    });
+    li.append(button);
+    list.append(li);
+  }
+  get('legend').replaceChildren(list);
+}
+
+function showDetail(block) {
+  const panel = get('detail');
+  if (!block) { panel.hidden = true; view?.highlight(null); return; }
+  const state = stateOn(block, timeline.day, timeline.today);
+  const head = node('header');
+  const title = node('div');
+  const badge = node('span', STATES[state].label, 'siws-badge');
+  badge.dataset.tone = {done: 'success', late: 'danger', scheduled: 'warning', building: 'info', planned: 'neutral'}[state];
+  title.append(node('h3', block.block), badge);
+  const close = Object.assign(node('button', '×', 'close'), {type: 'button', ariaLabel: '닫기'});
+  close.addEventListener('click', () => showDetail(null));
+  head.append(title, close);
+  const facts = node('dl');
+  const fact = (k, v) => { if (v !== undefined && v !== null && v !== '') facts.append(node('dt', k), node('dd', v)); };
+  fact('구역 · 조립', block.zone ? `${block.zone} · ${block.assembly}` : null);
+  fact('중량', block.weight_t ? format.format(block.weight_t) + ' t' : null);
+  fact('기준 탑재일', block.baseline);
+  fact('예정 탑재일', block.forecast);
+  fact('탑재 실적', block.erect_day ? `${block.erect_day} (${block.inspection})` : '없음');
+  fact('공수', `${format.format(block.actual_mh)} / ${format.format(block.planned_mh)} MH`);
+  const stages = node('ul', null, 'stages');
+  for (const stage of [...block.stages].sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage))) {
+    const li = node('li');
+    const bar = node('div', null, 'bar'); const fill = node('i'); fill.style.setProperty('--p', Math.min(1, stage.progress_pct / 100));
+    bar.append(fill);
+    li.append(node('span', stage.stage), node('span', `${stage.progress_pct}% · ${format.format(stage.actual_mh)}/${format.format(stage.planned_mh)}`), bar);
+    stages.append(li);
+  }
+  panel.replaceChildren(head, facts, stages);
+  panel.hidden = false;
+  view?.highlight(block.block);
+}
+
+// Timeline: a day slider from the first plan or erection to the last forecast, today marked.
+const timeline = {day: 0, today: 0, min: 0, max: 0, playing: false, frame: 0};
+function setupTimeline(detail, today) {
+  const days = detail.blocks.flatMap(b => [b.forecast, b.erect_day].filter(Boolean)).map(toDay);
+  timeline.today = toDay(today);
+  timeline.min = (days.length ? Math.min(...days) : timeline.today) - 3;
+  timeline.max = Math.max(timeline.today, ...(days.length ? days : [timeline.today])) + 3;
+  const input = get('day');
+  input.min = timeline.min; input.max = timeline.max;
+  const tick = get('today-tick');
+  tick.style.left = (100 * (timeline.today - timeline.min) / Math.max(1, timeline.max - timeline.min)) + '%';
+  setDay(timeline.today, false);
+}
+function setDay(day, animate) {
+  timeline.day = Math.max(timeline.min, Math.min(timeline.max, Math.round(day)));
+  get('day').value = timeline.day;
+  get('day-label').textContent = fromDay(timeline.day);
+  const offset = timeline.day - timeline.today;
+  get('day-count').textContent = offset === 0 ? '오늘' : offset < 0 ? `${-offset}일 전` : `${offset}일 뒤 (계획)`;
+  if (current) {
+    legendCounts(current, timeline.day, timeline.today);
+    view?.update(current.blocks.map(b => stateOn(b, timeline.day, timeline.today)), animate);
+    renderTiles();
+  }
+}
+function stop() {
+  timeline.playing = false;
+  cancelAnimationFrame(timeline.frame);
+  get('play-icon').setAttribute('d', 'M8 5v14l11-7z');
+  get('play').setAttribute('aria-label', '탑재 순서 재생');
+}
+function play() {
+  if (timeline.playing) return stop();
+  if (timeline.day >= timeline.max) setDay(timeline.min, false);
+  timeline.playing = true;
+  get('play-icon').setAttribute('d', 'M7 5h4v14H7zM13 5h4v14h-4z');
+  get('play').setAttribute('aria-label', '재생 멈춤');
+  const span = timeline.max - timeline.min, length = Math.min(12000, Math.max(5000, span * 90));
+  const from = timeline.day, start = performance.now();
+  const step = now => {
+    if (!timeline.playing) return;
+    const t = Math.min(1, (now - start) / (length * (timeline.max - from) / span));
+    const day = from + (timeline.max - from) * t;
+    if (Math.round(day) !== timeline.day) setDay(day, true);
+    if (t < 1) timeline.frame = requestAnimationFrame(step); else stop();
+  };
+  timeline.frame = requestAnimationFrame(step);
+}
+get('play').addEventListener('click', play);
+get('day').addEventListener('input', event => { stop(); setDay(Number(event.target.value), false); });
+
+// Fallback view: tiles in erection order, coloured by state.
+function renderTiles() {
+  const tiles = get('tiles');
+  if (tiles.hidden || !current) return;
+  const frag = document.createDocumentFragment();
+  current.blocks.forEach(block => {
+    const state = stateOn(block, timeline.day, timeline.today);
+    if (hidden.has(state)) return;
+    const tile = node('button', block.block.replace(current.hull + '-', ''));
+    tile.type = 'button';
+    tile.style.setProperty('--c', `var(${STATES[state].token})`);
+    if (state === 'planned' || state === 'building') tile.dataset.ghost = '';
+    tile.title = `${block.block} · ${STATES[state].label}`;
+    tile.addEventListener('click', () => showDetail(block));
+    frag.append(tile);
+  });
+  tiles.replaceChildren(frag);
+}
+
+async function ensureView() {
+  if (view) return view;
+  viewLoading ||= import('/hull-progress/scene.js').then(module => module.createScene(get('scene'), {
+    colors: () => Object.fromEntries(Object.entries(STATES).map(([k, m]) => [k, css(m.token)])),
+    background: () => css('--siws-dark-surface'),
+    reduced: () => reduced.matches,
+    onPick: id => showDetail(current?.blocks.find(b => b.block === id) || null),
+    onHover: (id, x, y) => {
+      const tip = get('tip');
+      if (!id) { tip.hidden = true; return; }
+      const block = current?.blocks.find(b => b.block === id);
+      tip.textContent = block ? `${block.block} · ${STATES[stateOn(block, timeline.day, timeline.today)].label}` : id;
+      tip.style.left = (x + 14) + 'px'; tip.style.top = (y + 14) + 'px';
+      tip.hidden = false;
+    },
+  }));
+  try { view = await viewLoading; } catch (error) { viewLoading = null; throw error; }
+  return view;
+}
+
+let request = 0;
+async function selectHull(hull) {
+  if (!hull) return;
+  stop();
+  const ticket = ++request;
+  document.querySelectorAll('#rail .hull').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.hull === hull)));
+  document.querySelectorAll('#rows tr').forEach(row => row.setAttribute('aria-selected', String(row.dataset.hull === hull)));
+  document.querySelector(`#rail .hull[data-hull="${CSS.escape(hull)}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: reduced.matches ? 'auto' : 'smooth'});
+  const summary = fleet.hulls.find(h => h.hull === hull);
+  get('hull-title').textContent = hull;
+  get('hull-sub').textContent = summary ? shortName(summary) : '';
+  get('stage-note').hidden = true;
+  showDetail(null);
+  let detail;
+  try {
+    detail = await api('hull_progress_dashboard?hull=' + encodeURIComponent(hull));
+  } catch (error) {
+    if (ticket !== request) return;
+    get('stage-note').textContent = error.message;
+    get('stage-note').hidden = false;
+    return;
+  }
+  if (ticket !== request) return;
+  current = detail;
+  history.replaceState(null, '', '?hull=' + encodeURIComponent(hull));
+  const boxed = detail.blocks.filter(b => b.box).length;
+  get('hull-sub').textContent = `${summary ? shortName(summary) : ''} · 블록 ${detail.blocks.length}개`;
+  renderFlow(detail);
+  let three = null;
+  if (boxed) {
+    try { three = await ensureView(); } catch { three = null; }
+  }
+  if (ticket !== request) return;
+  get('scene').hidden = !three;
+  get('tiles').hidden = !!three;
+  get('stage-note').hidden = true;
+  if (!detail.blocks.length) {
+    get('stage-note').textContent = '이 호선에는 등록된 블록이 없습니다.';
+    get('stage-note').hidden = false;
+    get('tiles').hidden = true;
+  } else if (!three) {
+    get('hull-sub').textContent += boxed ? ' · 3D를 열 수 없어 목록으로 표시' : ' · 블록 형상이 없어 목록으로 표시';
+  }
+  if (three) three.load(detail.blocks.filter(b => b.box).map(b => ({id: b.block, box: b.box})), detail.blocks.map(b => b.block));
+  setupTimeline(detail, detail.as_of);
+  view?.applyFilter(hidden);
+}
+
+document.querySelectorAll('.panel-view button').forEach(button => button.addEventListener('click', () => {
+  document.querySelectorAll('.panel-view button').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  view?.setView(button.dataset.view);
+}));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') showDetail(null);
+  if (event.key === ' ' && event.target === get('day')) { event.preventDefault(); play(); }
+});
+// Theme switch: the scene re-reads its colours from the tokens.
+new MutationObserver(() => view?.recolor()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+
 async function load() {
   const refresh = get('refresh');
   if (refresh.disabled) return;
-  let token;
-  try { token = sessionStorage.getItem('shipyard-token'); } catch { token = null; }
   get('session').textContent = token ? '포털 계정' : '로그인';
-  if (!token) {
-    get('results').hidden = true;
-    status('포털에서 로그인한 뒤 다시 열어 주세요.');
-    return;
-  }
+  if (!token) { gate('로그인이 필요합니다', '포털에서 로그인한 뒤 다시 열어 주세요.'); return; }
   refresh.disabled = true;
   status('호선 진척을 불러오는 중입니다.');
   try {
-    const response = await fetch('/api/hull_progress_dashboard', {
-      headers: {Authorization: 'Bearer ' + token}, signal: AbortSignal.timeout(8000)
-    });
-    if (!response.ok) {
-      const message = {
-        401: '로그인이 만료되었습니다. 포털에서 다시 로그인해 주세요.',
-        403: '공수 진척, 탑재 계획 및 검사 실적을 모두 조회할 권한이 필요합니다.',
-        404: '호선 진척 API 연결을 확인해 주세요.'
-      }[response.status];
-      throw new Error(message || '호선 진척을 불러오지 못했습니다. 다시 시도해 주세요.');
-    }
-    render(await response.json());
+    renderFleet(await api('hull_progress_dashboard'));
+    get('gate').hidden = true;
+    await selectHull(current?.hull && fleet.hulls.some(h => h.hull === current.hull) ? current.hull : firstHull(fleet.hulls));
   } catch (error) {
-    get('results').hidden = true;
-    status(error.name === 'TimeoutError' ? 'ERP 응답이 늦습니다. 다시 시도해 주세요.' : error.message, true);
+    status('');
+    if (error.status === 403) gate('이 화면을 볼 권한이 없습니다', error.message);
+    else if (error.status === 401) gate('로그인이 만료되었습니다', error.message);
+    else { get('results').hidden = true; status(error.name === 'TimeoutError' ? 'ERP 응답이 늦습니다. 다시 시도해 주세요.' : error.message, true); }
   } finally {
     refresh.disabled = false;
   }
