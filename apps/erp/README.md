@@ -55,6 +55,7 @@ GET  /api/telemetry  → move, recorded_at, x, y (m), load (t)
 - 블록 형상: `GET /api/hull_geometry`(형심·흘수·프레임 간격), `GET /api/block_geometry`(블록 박스 `x/y/z_min·max`, 무게중심 `cog_x/y/z`, 크기 `size_x/y/z_m`, 프레임 구간, 중량). 좌표(m)는 선미 끝 x=0(선수 방향 +), 중심선 y=0(좌현 +), 기선 z=0입니다. `geometry_source`는 `추정` 또는 `CAD`이며, 메뉴는 **관리 › 설계 도면**입니다.
 - 탑재 재생: `GET /api/erection_timeline?hull=`(블록별 형상·무게중심, 탑재 단계 = 선행 체인 길이, 계획·실적일, 선행 블록, 모델 키 `model_asset`), `GET /api/location_geometry`(시설 야드 좌표·방향), `GET /api/hull_placements`(도크 안 선체 기준점·방향). 메뉴는 **도크·크레인 계획**과 **호선·블록 계획 › 탑재 순서(트윈)**입니다.
 - 지도 좌표: `yard_sites`(조선소 부지 위경도·야드 x축 방위각, 1곳), `location_geometry`의 시설 크기(`size_x/y/z_m`), `GET /api/location_geo`(시설 위경도·모서리). 지도 화면은 SIWS의 `/map`에서 제공합니다.
+- 탑재 지연 시뮬레이션: `GET /api/erection_whatif?delay=<블록>:<일수>&crane_down=<크레인>:<시작일>:<종료일>&stop=<시작일>:<종료일>&weekends=0|1`(조건 합쳐 10개까지 반복). 탑재 일정 제안을 기준으로 움직여야 하는 블록만 다시 배정한 결과(`summary`, 호선별 진수 여유 `hulls`, 블록별 이전·이후와 이유 `changes`, 정지 크레인의 다른 작업 `displaced_crane_jobs`)를 돌려주고 저장하지 않습니다. 화면은 포털 `/whatif`입니다.
 - 조선소 운영 계획: `GET /api/crane_assignments`, `crane_load`(크레인·주별 가동률), `berths`, `berth_assignments`, `berth_occupancy`, `quay_shifts`, `shift_points`(도크·선석·해상 지점), `outfit_works`(선행 작업·실적 공수·일정 점검 포함), `outfit_links`, `outfit_progress`(호선·구역별 SPI). 등록은 같은 이름의 `POST /api/<항목>`이고, 이미 있는 `id`로 보내면 그 문서를 고칩니다(진척률·실제 이동일 입력). 화면에서는 각 행의 **수정** 버튼을 씁니다.
 - 그 밖의 조회 항목(`hulls`, `locations`, `activities`, `plans`, `orders`, `mrp`, `aps` 등)도 `GET /api/<항목>`으로 조회합니다.
 - 토큰은 마지막 사용 후 8시간 동안 유효하며, 만료되면 `401`이 반환되므로 다시 로그인합니다. 비밀번호 변경·초기화나 계정 중지 시 즉시 폐기됩니다.
@@ -95,6 +96,7 @@ index.html        업무 화면 (단일 페이지)
 shipbuilding.py   호선 일정, 블록 구성·선후행, 탑재 준비 판정
 production.py     블록 조립 단계, 공수·진척, 의장품, 도면 리비전, 탑재 검사 실적
 resources.py      장비 능력, 도크 예약, 휴일 달력, 탑재 일정 제안
+whatif.py         탑재 지연 시뮬레이션 (블록 지연·크레인 정지·작업 중지 → 최소 변경 재배정, 진수 여유)
 yardplan.py       크레인 작업 배정·부하, 선석·선석 배정·안벽 이동, 의장 작업·선후행·진척
 lots.py           강재 로트·히트번호, 로트 배정, 반납·잔재, 블록 트리 소요
 quality.py        ITP, 입회 검사, NCR, 펀치리스트

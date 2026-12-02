@@ -17,10 +17,12 @@ MBOM_MENU = '제조 BOM (MBOM)'
 SHUTTLE_MENU = '야드 셔틀'
 # Shared road network and the access connectors of facilities and stops (spatial.py, docs/spatial-routing.md).
 SPATIAL_MENU = '도로망·공간'
+# Subcontractor field screen: the company's own work orders, change acknowledgement and replies (fieldwork.py).
+FIELD_MENU = '협력사 작업'
 MODULES = {
     '업무 홈': [HOME],
     '계획': [PLAN_MASTER, PLAN_HULL, PLAN_OUTFIT, PLAN_SHORT, MBOM_MENU, '자재 소요계획 (MRP)'],
-    '실행': ['구매·입고', '자재 출고', '강재 추적', '작업지시·실적', '블록 조립·공수', '블록 이동'],
+    '실행': ['구매·입고', '자재 출고', '강재 추적', '작업지시·실적', '블록 조립·공수', '블록 이동', FIELD_MENU],
     '의장': ['의장관리'],
     '진척·품질': ['생산 진척', '물량·공수 진척', '품질 검사'],
     '관리': ['기준정보', '설계 도면', '형상·배치', SPATIAL_MENU, SHUTTLE_MENU, ADMIN_MENU],
@@ -73,7 +75,13 @@ VIEWS = {
     '강재 추적': [['receipt_lots', 'receipt_lots', '입고 로트·히트번호'], ['issue_lots', 'issue_lots', '출고 로트 배정'],
               ['material_returns', 'material_returns', '반납·잔재·폐기'], ['block_traceability', None, '블록별 강재 추적'],
               ['material_rollup', None, '블록 트리 자재 소요']],
-    '작업지시·실적': [['orders', 'orders', '작업지시'], ['production_results', 'results', '실적·검사']],
+    '작업지시·실적': [['orders', 'orders', '작업지시'], ['production_results', 'results', '실적·검사'],
+                ['order_assignments', 'order_assignments', '협력사 배정'],
+                ['order_changes', 'order_changes', '작업지시 변경 확정'],
+                ['order_reports', 'order_report_reviews', '협력사 회신 확인']],
+    # The field screen itself (/work, GET /api/my_work) comes with read access to this menu (app.user_access).
+    FIELD_MENU: [['order_changes', 'order_acks', '변경 확인'],
+                 ['order_reports', 'order_reports', '완료·지연 회신']],
     '블록 조립·공수': [['block_stages', 'block_stages', '조립 단계'], ['work_logs', 'work_logs', '공수·진척 실적'],
                   ['erection_records', 'erection_records', '탑재 검사 실적']],
     '의장관리': [['outfit_works', 'outfit_works', '작업 패키지'], ['outfit_orders', 'outfit_orders', '작업지시'],
@@ -125,7 +133,7 @@ EXTRA_ACTIONS = {
     '블록 이동': ['confirm'],
     '품질 검사': ['ncr_close', 'punch_close'],
     SPATIAL_MENU: ['road_node_remove', 'road_link_remove', 'road_access_remove'],
-    ADMIN_MENU: ['account_update', 'account_password_reset', 'group_permissions_bulk'],
+    ADMIN_MENU: ['account_update', 'account_password_reset', 'group_permissions_bulk', 'account_contractor'],
 }
 # Reference lists every signed-in user can read: they label rows and drive the hull filter.
 COMMON = ['hulls', 'blocks', 'locations', 'equipment', 'materials', 'centers', 'activities']
@@ -145,6 +153,9 @@ ROUTE_DEPS = {
     'goods_receipts': ['purchase_orders', 'requirements'],
     'issues': ['requirements', 'orders'],
     'production_results': ['orders'],
+    'order_changes': ['orders'],
+    'order_reports': ['orders'],
+    'order_assignments': ['orders', 'contractors'],
     'milestone_history': ['hull_milestones'],
     'work_logs': ['block_stages'],
     'outfitting_events': ['outfitting_items'],
@@ -188,7 +199,8 @@ ID_SOURCES = {'outfit_conditions': 'outfit_works', 'outfit_item_links': 'outfitt
               'ncr_close': 'ncrs', 'punch_close': 'punch_items', 'account_update': 'accounts',
               'account_password_reset': 'accounts', 'ebom_publish': 'ebom_revisions', 'mbom_publish': 'mbom_revisions',
               'bom_adjustment_close': 'bom_adjustments', 'road_node_remove': 'road_nodes', 'road_link_remove': 'road_links',
-              'road_access_remove': 'road_access'}
+              'road_access_remove': 'road_access', 'order_acks': 'order_changes',
+              'order_report_reviews': 'order_reports', 'account_contractor': 'accounts'}
 HOME_ROUTES = ['mrp', 'purchase_requests', 'purchase_orders', 'orders', 'moves', 'ncrs', 'punch_items',
                'erection_schedule', 'requirements', 'hull_overview', 'outfit_works', 'ebom_revisions', 'mbom_revisions',
                'bom_adjustments', 'drawing_revisions']

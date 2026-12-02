@@ -184,10 +184,13 @@ def account(store, connect, user_id):
     if raw:
         return json.loads(raw)
     with connect() as db:
-        row = db.execute('SELECT id, name, group_id, active FROM accounts WHERE id=?', (user_id,)).fetchone()
+        row = db.execute('''SELECT a.id, a.name, a.group_id, a.active, c.contractor FROM accounts a
+            LEFT JOIN account_contractors c ON c.account=a.id WHERE a.id=?''', (user_id,)).fetchone()
     if not row:
         return None
-    info = {'id': row['id'], 'name': row['name'], 'group_id': row['group_id'], 'active': bool(row['active'])}
+    # contractor: the subcontractor company the account works for (fieldwork.py limits its data to that company).
+    info = {'id': row['id'], 'name': row['name'], 'group_id': row['group_id'], 'active': bool(row['active']),
+            'contractor': row['contractor']}
     store.set(key, json.dumps(info, ensure_ascii=False), ACCESS_TTL)
     return info
 
@@ -316,7 +319,7 @@ def write(db, action, v, api, actor=None):
 
 def after_commit(store, action, data, document):
     """Drop cached account/permission state and end sessions when credentials or status change."""
-    if action in {'account_update', 'account_password_reset'}:
+    if action in {'account_update', 'account_password_reset', 'account_contractor'}:
         store.delete(f'account:{document}')
         if action == 'account_password_reset' or data.get('status') == '중지':
             revoke(store, document)
@@ -336,8 +339,9 @@ def audit(db, api, user_id, action, document, payload):
 
 def read(db, table):
     if table == 'accounts':
-        return [dict(row) for row in db.execute('''SELECT id, name, group_id, active, created_at, password_changed_at
-            FROM accounts ORDER BY id''')]
+        return [dict(row) for row in db.execute('''SELECT a.id, a.name, a.group_id, a.active, a.created_at,
+            a.password_changed_at, c.contractor FROM accounts a LEFT JOIN account_contractors c ON c.account=a.id
+            ORDER BY a.id''')]
     if table == 'group_permissions':
         rows = [{'group_id': ADMIN_GROUP, 'menu': menu, 'can_read': 1, 'can_write': 1} for menu in menus.MENUS]
         return rows + [dict(row) for row in db.execute('SELECT * FROM group_permissions ORDER BY group_id, menu')]

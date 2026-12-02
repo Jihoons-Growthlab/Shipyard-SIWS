@@ -37,6 +37,8 @@ import shuttle
 import spatial
 import routing
 import shuttle_sim
+import whatif
+import fieldwork
 from urllib.parse import parse_qs
 
 ROOT = Path(__file__).resolve().parent
@@ -86,7 +88,8 @@ FIELDS.update(procurement.FIELDS)
 SCHEMA += shipbuilding.SCHEMA + planning.SCHEMA + procurement.SCHEMA + traceability.SCHEMA + results.SCHEMA
 READS = shipbuilding.READS | {'inventory_ledger', 'production_results'} | set(procurement.FIELDS) | set(planning.FIELDS) | {'mrp', 'aps'} | {'hulls', 'locations', 'blocks', 'equipment', 'activities', 'plans', 'orders', 'moves', 'telemetry'}
 # Shipyard extensions: assembly stages/man-hours, crane & dock constraints, steel lots, ITP/NCR/punch, roles & audit.
-EXTENSIONS = (production, resources, lots, quality, geometry, yardplan, outfitting, stockplan, bom, shuttle, spatial, auth)
+EXTENSIONS = (production, resources, lots, quality, geometry, yardplan, outfitting, stockplan, bom, shuttle, spatial, auth,
+              fieldwork)
 OPTIONAL = {'block', 'location', 'parent', 'reason', 'predecessor', 'plan_id'}
 ACTION_OPTIONAL = {'results': {'reason', *results.DETAIL_FIELDS}}
 DATE_KEYS = {'baseline', 'forecast', 'start', 'day', 'actual', 'delivery', 'receipt_day', 'need_day', 'earliest',
@@ -217,6 +220,10 @@ def require_predecessors(db, activity, actual):
 
 
 def write(db, action, data, actor=None):
+    # A subcontractor account writes only its own company's work, whatever its menu rights (fieldwork.py).
+    contractor = fieldwork.contractor_of(db, actor) if actor and not LOCAL_NO_LOGIN else None
+    if contractor:
+        fieldwork.guard(db, contractor, action, data, sys.modules[__name__])
     fields = FIELDS[action]
     require(isinstance(data, dict) and not (data.keys() - set(fields)), '지원하지 않는 입력 항목입니다.')
     optional = OPTIONAL | ACTION_OPTIONAL.get(action, set())
@@ -259,8 +266,8 @@ def write(db, action, data, actor=None):
     for module in EXTENSIONS:
         if action in module.FIELDS:
             planning.validate(db, action, v)
-            if module is auth:
-                return auth.write(db, action, v, sys.modules[__name__], actor)
+            if module in (auth, fieldwork):
+                return module.write(db, action, v, sys.modules[__name__], actor)
             return module.write(db, action, v, sys.modules[__name__])
     if action in shipbuilding.FIELDS:
         return shipbuilding.write(db, action, v, sys.modules[__name__])
@@ -467,6 +474,27 @@ def cached_rows(table):
     return cache.cached(STORE, 'route:' + table, compute)
 
 
+_WHATIF_INPUTS = {}
+
+
+def whatif_inputs():
+    """The plan the what-if replays (schedule, crane plan, links), read once per data version: trying another scenario
+    then costs only the calculation (~10 ms) instead of the reads (~0.7 s against the remote DB). Any ERP write bumps
+    the version, so a changed plan is read again; without a version store it is read every time."""
+    try:
+        version = (str(DATABASE_URL or DATABASE), STORE.get(cache.VERSION_KEY) or 0)
+    except cache.STORE_ERRORS:
+        version = None
+    if version is not None and version in _WHATIF_INPUTS:
+        return _WHATIF_INPUTS[version]
+    with read_db() as db:
+        data = whatif.load(db)
+    if version is not None:
+        _WHATIF_INPUTS.clear()
+        _WHATIF_INPUTS[version] = data
+    return data
+
+
 def meta():
     return {'login_required': not LOCAL_NO_LOGIN, 'fields': FIELDS, 'stages': STAGES, 'numbered': list(traceability.PREFIXES),
             'gates': shipbuilding.GATES, 'milestones': shipbuilding.MILESTONES,
@@ -509,7 +537,39 @@ def user_access(user):
             'routes': sorted(set(menus.COMMON).union(menus.SIGNED_IN, *(MENU_ROUTES[menu] for menu in business_menus))),
             'actions': sorted(set().union(*(MENU_ACTIONS[menu] for menu in business_menus))),
         }
-    return auth.access(STORE, read_db, user['group_id'], MENU_ROUTES, MENU_ACTIONS)
+    granted = auth.access(STORE, read_db, user['group_id'], MENU_ROUTES, MENU_ACTIONS)
+    if (granted['menus'].get(menus.FIELD_MENU) or {}).get('read'):
+        # The portal field screen (/work) reads GET /api/my_work; it is not an ERP list, so it is not a menu view.
+        granted = {**granted, 'routes': sorted(set(granted['routes']) | {'my_work'})}
+    field_group = user['group_id'] != auth.ADMIN_GROUP and (granted['menus'].get(menus.FIELD_MENU) or {}).get('write')
+    if user.get('contractor') or field_group:
+        # Menu rights open screens; the company scope decides the data. Routes that cannot be cut down to one
+        # company's rows are closed to subcontractor accounts whatever the menu says. A field-crew account (its group
+        # may write the field menu) not yet linked to a company fails closed: it sees no company data at all.
+        contractor = user.get('contractor')
+        granted = {**granted, 'contractor': contractor, 'unlinked': not contractor,
+                   'routes': sorted(set(granted['routes']) & fieldwork.CONTRACTOR_ROUTES),
+                   'actions': sorted(set(granted['actions']) & (fieldwork.CONTRACTOR_ACTIONS if contractor
+                                                                else fieldwork.CONTRACTOR_ACTIONS - {'work_logs'}))}
+    return granted
+
+
+def route_body(granted, table):
+    """(json_text, hit) of a route for this account: the shared cached rows, or for a subcontractor account the
+    rows of its own company only (filtered from the same cached rows; the scope costs three queries per data version)."""
+    contractor = granted.get('contractor')
+    if granted.get('unlinked'):
+        rows = json.loads(cached_rows(table)[0])
+        return json.dumps(fieldwork.filter_rows(table, rows, '', fieldwork.EMPTY), ensure_ascii=False), False
+    if not contractor:
+        return cached_rows(table)
+
+    def compute():
+        rows = json.loads(cached_rows(table)[0])
+        with read_db() as db:
+            sets = fieldwork.scope(db, contractor)
+        return fieldwork.filter_rows(table, rows, contractor, sets)
+    return cache.cached(STORE, f'scope:{contractor}:{table}', compute)
 
 
 def invalidate():
@@ -584,6 +644,37 @@ class Handler(BaseHTTPRequestHandler):
                     payload = hull_progress_dashboard.read(db, granted['routes'])
                 self.send(200, payload)
                 return
+            if table == 'my_work':
+                # The signed-in company's work orders as field cards (fieldwork.my_work).
+                if 'my_work' not in granted['routes']:
+                    raise PermissionError('「협력사 작업」 메뉴 조회 권한이 필요합니다.')
+                contractor = granted.get('contractor')
+                if not contractor:
+                    raise PermissionError('협력사에 연결된 계정만 우리 팀 작업을 볼 수 있습니다. 관리자에게 소속 협력사 연결을 요청하세요.')
+                today = date.today()
+
+                def compute_work():
+                    with read_db() as db:
+                        return fieldwork.my_work(db, contractor, today)
+                body, hit = cache.cached(STORE, f'my_work:{contractor}:{today.isoformat()}', compute_work)
+                self.send(200, body, headers={'X-Cache': 'hit' if hit else 'miss'})
+                return
+            if table == 'action_items':
+                # Today's to-do list for production managers across every hull (fieldwork.actions).
+                if 'contractor' in granted:
+                    raise PermissionError('협력사 계정은 전체 호선의 조치 목록을 볼 수 없습니다.')
+                today = date.today()
+                routes = sorted(granted['routes'])
+
+                def compute_actions():
+                    with read_db() as db:
+                        return fieldwork.actions(db, routes, today)
+                key = f'action_items:{today.isoformat()}:' + cache.digest({'routes': ','.join(routes)})
+                body, hit = cache.cached(STORE, key, compute_actions)
+                if not json.loads(body)['rules']:
+                    raise PermissionError('탑재 계획·검사 실적 또는 협력사 회신을 조회할 권한이 필요합니다.')
+                self.send(200, body, headers={'X-Cache': 'hit' if hit else 'miss'})
+                return
             if table == 'crane_activity':
                 # Rail jib cranes now (or ?at=ISO time) from the ERP crane plan: the twin and the equipment monitor read it.
                 require({'crane_rails', 'crane_assignments'}.issubset(granted['routes']), '크레인 레일과 크레인 배정을 조회할 권한이 필요합니다.')
@@ -619,6 +710,16 @@ class Handler(BaseHTTPRequestHandler):
                 fleet = shuttle_sim.Fleet(json.loads(cached_rows('shuttle_network')[0]))
                 self.send(200, {'at': minutes, 'vehicles': fleet.states(minutes)})
                 return
+            if table == 'erection_whatif':
+                # Read-only replan of the erection schedule under a delay / crane stop / yard stop scenario (whatif.py).
+                if not set(whatif.ROUTES).issubset(granted['routes']):
+                    raise PermissionError('탑재 일정과 크레인 배정을 조회할 권한이 필요합니다.')
+                scenario = whatif.parse(parse_qs(parts.query))
+
+                body, hit = cache.cached(STORE, 'whatif:' + cache.digest({'scenario': scenario}),
+                                         lambda: whatif.run(whatif_inputs(), scenario))
+                self.send(200, body, headers={'X-Cache': 'hit' if hit else 'miss'})
+                return
             if table == 'yard_sim':
                 yard_sim_access(granted)
                 self.send(200, yardsim.current() or {'scenario': None})
@@ -627,15 +728,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(404, {'error': '조회 항목을 찾을 수 없습니다.'})
                 return
             if table not in granted['routes']:
-                raise PermissionError('이 항목을 조회할 권한이 없습니다.')
+                raise PermissionError('협력사 계정은 자사 작업과 관련된 항목만 조회할 수 있습니다.'
+                                      if 'contractor' in granted else '이 항목을 조회할 권한이 없습니다.')
             raw = parse_qs(parts.query, keep_blank_values=True)
             if not raw:
-                body, hit = cached_rows(table)
+                body, hit = route_body(granted, table)
             else:
                 params = search.parse(raw)
 
                 def compute():
-                    rows = json.loads(cached_rows(table)[0])
+                    rows = json.loads(route_body(granted, table)[0])
                     maps = None
                     if params.get('hull'):
                         maps = search.hull_maps({name: json.loads(cached_rows(name)[0]) for name in search.HULL_SOURCES})
@@ -644,7 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                 if table in NO_CACHE:
                     body, hit = json.dumps(compute(), ensure_ascii=False), False
                 else:
-                    body, hit = cache.cached(STORE, f'search:{table}:{cache.digest(params)}', compute)
+                    scope = granted.get('contractor') or ('unlinked' if granted.get('unlinked') else '')
+                    body, hit = cache.cached(STORE, f'search:{scope}:{table}:{cache.digest(params)}', compute)
             self.send(200, body, headers={'X-Cache': 'hit' if hit else 'miss'})
         except auth.AuthError as exc:
             self.send(401, {'error': str(exc)})

@@ -20,7 +20,8 @@ CSS = ROOT / 'shared/design/siws.css'
 DOC = ROOT / 'docs/design-system/tokens.md'
 USS = ROOT / 'shared/unity-packages/com.growthlab.ui/Runtime/Resources/GrowthLabUI.uss'
 PAGES = [ROOT / p for p in ('apps/portal/index.html', 'apps/portal/control.html', 'apps/portal/map.html',
-                            'apps/portal/shuttle.html', 'apps/portal/hull-progress.html', 'apps/erp/index.html',
+                            'apps/portal/shuttle.html', 'apps/portal/whatif.html', 'apps/portal/work.html',
+                            'apps/portal/hull-progress.html', 'apps/erp/index.html',
                             'apps/twin/unity/Assets/WebGLTemplates/Shipyard/index.html')]
 USERS = PAGES + [ROOT / 'apps/assistant/widget.js']
 NAV = ['/', '/control', '/erp/', '/twin/', '/shuttle/']

@@ -13,6 +13,8 @@ from uuid import uuid4
 import app
 import auth
 import cache
+import fieldwork
+import menus
 import storage
 
 
@@ -36,7 +38,8 @@ class QuietHandler(app.Handler):
         pass
 
 
-class ShipYardTest(unittest.TestCase):
+class ApiCase(unittest.TestCase):
+    """A seeded database, an administrator session and in-process HTTP requests."""
     def setUp(self):
         url = os.environ.get('SHIPYARD_TEST_POSTGRES_URL')
         self.addCleanup(setattr, app, 'DATABASE_URL', app.DATABASE_URL)
@@ -101,6 +104,8 @@ class ShipYardTest(unittest.TestCase):
     def api(self, route, data=None, expected=None, token=None):
         return self.request('/api/' + route, data, expected or (201 if data is not None else 200), token)
 
+
+class ShipYardTest(ApiCase):
     def test_plan_snapshot_and_validation(self):
         self.assertIn(b'Hoon Heavy Industries', self.request('/'))
         first = self.api('plans')[0]
@@ -670,6 +675,49 @@ class ShipYardTest(unittest.TestCase):
                 self.assertGreater(count, 0, route)
                 self.assertEqual(count, before[route][0], route)
 
+    def test_erection_whatif_api(self):
+        today = date.today()
+        monday = today + timedelta(days=14 - today.weekday())
+        self.api('equipment_specs', {'equipment': 'CR1', 'equipment_type': '갠트리 크레인', 'capacity_t': 400, 'station': 'DOCK'})
+        self.api('block_details', {'block': 'B102', 'zone': '선수', 'assembly': '대조립', 'weight_t': 150, 'drawing': 'D'})
+        for block in ('B101', 'B102'):
+            self.api('erection_plans', {'block': block, 'destination': 'DOCK', 'baseline': monday.isoformat(),
+                                        'forecast': monday.isoformat(), 'reason': ''})
+        self.api('erection_links', {'predecessor_block': 'B101', 'successor_block': 'B102'})
+        self.api('dock_bookings', {'dock': 'DOCK', 'hull': 'H101', 'start_day': today.isoformat(),
+                                   'end_day': (monday + timedelta(days=60)).isoformat(), 'reason': ''})
+        schedule = {row['block']: row for row in self.api('erection_schedule')}
+        self.assertEqual(schedule['B102']['scheduled_day'], (monday + timedelta(days=1)).isoformat())
+        self.api('erection_whatif', expected=400)
+        self.api('erection_whatif?delay=NOPE:2', expected=400)
+        route = 'erection_whatif?delay=B101:3&weekends=0'
+        result = self.api(route)
+        moved = {row['block']: row for row in result['changes']}
+        # B101 Monday + 3 = Thursday; B102 (the day after B101 in the ERP schedule) must follow it: Friday.
+        self.assertEqual(moved['B101']['day'], (monday + timedelta(days=3)).isoformat())
+        self.assertEqual(moved['B102']['day'], (monday + timedelta(days=4)).isoformat())
+        self.assertEqual(moved['B102']['chain'], ['B101', 'B102'])
+        self.assertEqual(result['summary']['roots'], [{'cause': 'B101 지연 3일', 'blocks': 2}])
+        status = self.request('/api/' + route, expected=None)
+        self.assertEqual(status, 200)
+        # Same scenario again is served from the versioned cache; a plan change invalidates it.
+        wire = Request(f'GET /api/{route} HTTP/1.0\r\nAuthorization: Bearer {self.token}\r\n\r\n'.encode())
+        QuietHandler(wire, ('127.0.0.1', 0), None)
+        self.assertIn(b'X-Cache: hit', wire.output.getvalue())
+        self.api('holidays', {'holiday': (monday + timedelta(days=3)).isoformat(), 'name': '모의 휴무'})
+        self.assertEqual({row['block']: row for row in self.api(route)['changes']}['B101']['day'],
+                         (monday + timedelta(days=4)).isoformat())
+        # Needs both the erection schedule and the crane plan.
+        self.api('user_groups', {'id': 'SUB', 'name': '협력사', 'description': ''})
+        self.api('accounts', {'id': 'sub1', 'name': '협력사 반장', 'group_id': 'SUB', 'password': 'sub-pass-1'})
+        sub = self.login('sub1', 'sub-pass-1')
+        self.api('group_permissions_bulk', {'group_id': 'SUB', 'permissions': {'중일정 · 선체': {'read': True}}})
+        self.api(route, token=sub, expected=403)
+        self.api('group_permissions_bulk', {'group_id': 'SUB', 'permissions': {'중일정 · 선체': {'read': True},
+                                                                              '소일정 (주간·일일)': {'read': True}}})
+        self.api(route, token=sub)
+        self.assertIn('/api/erection_whatif', json.loads(app.openapi_document())['paths'])
+
     def test_steel_heat_lots_returns_and_rollup(self):
         today = date.today().isoformat()
         week = self.api('plans')[0]['start']
@@ -1088,6 +1136,219 @@ class BomFlowTest(unittest.TestCase):
                            planned_mh=40, baseline=pe['baseline'], forecast=pe['forecast'])
         self.rejects('work_logs', 'MBOM 투입품', id='', block_stage=stage, work_day=date.today().isoformat(), manhours=8,
                      progress_pct=100, contractor='', note='')
+
+
+class SubcontractorFlowTest(ApiCase):
+    """Company data scope, confirmed work-order changes, acknowledgement, replies and review (fieldwork.py)."""
+    PASSWORD = 'field-pass-1'
+
+    def setUp(self):
+        super().setUp()
+        today = date.today()
+        self.today = today.isoformat()
+        self.monday = today - timedelta(days=today.weekday())
+        self.next_monday = self.monday + timedelta(days=7)
+        for key, name in (('CA', 'A 테스트 협력사'), ('CB', 'B 테스트 협력사')):
+            self.api('contractors', {'id': key, 'name': name, 'trade': '도장'})
+        orders = [('W2', 'A2', '주간', self.next_monday, ''), ('W3', 'A3', '주간', self.next_monday, ''),
+                  ('W4', 'A4', '주간', self.monday, ''), ('D4', 'A4', '일일', today, 'W4')]
+        for key, activity, cadence, day, parent in orders:
+            self.api('orders', {'id': key, 'activity': activity, 'cadence': cadence, 'day': day.isoformat(),
+                                'instruction': f'{key} 작업', 'parent': parent})
+        self.stages = {}
+        for block in ('B101', 'B102'):
+            self.stages[block] = self.api('block_stages', {'block': block, 'assembly_stage': '소조립', 'center': 'C1',
+                                                           'planned_mh': 40, 'baseline': self.today, 'forecast': self.today})['id']
+        self.api('work_logs', {'block_stage': self.stages['B102'], 'work_day': self.today, 'manhours': 6,
+                               'progress_pct': 10, 'contractor': 'CB', 'note': 'B사 기존 공수'})
+        self.api('user_groups', {'id': 'SUBG', 'name': '협력사', 'description': ''})
+        self.api('group_permissions_bulk', {'group_id': 'SUBG', 'permissions': {
+            '작업지시·실적': {'read': True}, '블록 조립·공수': {'write': True}, menus.FIELD_MENU: {'write': True},
+            '물량·공수 진척': {'read': True}, menus.PLAN_HULL: {'read': True}}})
+        for account, contractor in (('sub-a', 'CA'), ('sub-b', 'CB'), ('sub-x', None)):
+            self.api('accounts', {'id': account, 'name': account, 'group_id': 'SUBG', 'password': self.PASSWORD})
+            if contractor:
+                self.api('account_contractor', {'id': account, 'contractor': contractor})
+        self.a, self.b, self.x = (self.login(name, self.PASSWORD) for name in ('sub-a', 'sub-b', 'sub-x'))
+
+    def ids(self, route, token):
+        rows = self.api(route, token=token)
+        return sorted(row.get('id') or row.get('work_order') for row in rows)
+
+    def test_company_scope_is_enforced_on_reads_and_writes(self):
+        me = self.api('me', token=self.a)
+        self.assertEqual(me['contractor'], 'CA')
+        self.assertTrue(set(me['routes']) <= fieldwork.CONTRACTOR_ROUTES)
+        self.assertIn('my_work', me['routes'])
+        self.assertEqual(sorted(me['actions']), ['order_acks', 'order_reports', 'work_logs'])
+        # Nothing is assigned yet: a company sees none of the 4 work orders, hulls or other companies' man-hours.
+        self.assertEqual(self.api('orders', token=self.a), [])
+        self.assertEqual(self.api('hulls', token=self.a), [])
+        self.assertEqual(self.api('work_logs', token=self.a), [])
+        self.assertEqual(self.ids('work_logs', self.b), [self.api('work_logs')[0]['id']])
+        # A field-crew account (its group may write the field menu) not linked to a company sees nothing.
+        self.assertEqual(self.api('orders', token=self.x), [])
+        self.assertEqual(self.api('work_logs', token=self.x), [])
+        self.assertTrue(self.api('me', token=self.x)['unlinked'])
+        self.assertNotIn('work_logs', self.api('me', token=self.x)['actions'])
+        self.api('erection_schedule', token=self.x, expected=403)
+        # Other groups keep their menu rights as before.
+        self.api('user_groups', {'id': 'VIEWX', 'name': '조회', 'description': ''})
+        self.api('group_permissions_bulk', {'group_id': 'VIEWX', 'permissions': {'작업지시·실적': {'read': True}}})
+        self.api('accounts', {'id': 'viewer', 'name': '조회', 'group_id': 'VIEWX', 'password': self.PASSWORD})
+        self.assertEqual(len(self.api('orders', token=self.login('viewer', self.PASSWORD))), 6)
+        self.api('order_assignments', {'work_order': 'W2', 'contractor': 'CA', 'note': ''})
+        self.api('order_assignments', {'work_order': 'W4', 'contractor': 'CA', 'note': ''})
+        self.api('order_assignments', {'work_order': 'W3', 'contractor': 'CB', 'note': ''})
+        self.api('order_assignments', {'work_order': 'W3', 'contractor': 'CA', 'note': ''}, 403, token=self.a)
+        self.assertEqual(self.ids('orders', self.a), ['D4', 'W2', 'W4'])          # D4 through its weekly W4
+        self.assertEqual(self.ids('orders', self.b), ['W3'])
+        self.assertEqual(self.ids('hulls', self.a), ['H101'])
+        self.assertEqual(self.ids('activities', self.a), ['A2', 'A4'])
+        self.assertEqual(self.ids('blocks', self.a), ['B101'])
+        self.assertEqual(self.ids('contractors', self.a), ['CA'])
+        self.assertEqual([row['block'] for row in self.api('block_stages', token=self.a)], ['B101'])
+        # Changing the hull, search text or column filter never widens the scope.
+        self.assertEqual(self.api('orders?hull=H101&size=50', token=self.a)['total'], 3)
+        self.assertEqual(self.api('orders?q=W3', token=self.a)['total'], 0)
+        self.assertEqual(self.api('orders?' + urlencode({'f.id': 'W3'}), token=self.a)['total'], 0)
+        self.assertEqual(self.api('work_logs?' + urlencode({'f.contractor': 'CB'}), token=self.a)['total'], 0)
+        for route in ('erection_schedule', 'plans', 'erection_whatif?delay=B101:1', 'action_items', 'hull_progress',
+                      'purchase_orders'):
+            with self.subTest(route=route):
+                self.api(route, token=self.a, expected=403)
+        self.assertEqual(self.request('/api/crane_activity', expected=None, token=self.a), 400)   # its own route check
+        self.assertEqual({row['contractor'] for row in self.api('contractor_summary', token=self.a)}, set())
+        # Writes: other companies' orders, other company names, blocks outside the scope and manager actions.
+        self.api('work_logs', {'block_stage': self.stages['B101'], 'work_day': self.today, 'manhours': 4,
+                               'progress_pct': 5, 'contractor': 'CB', 'note': ''}, 403, token=self.a)
+        self.api('work_logs', {'block_stage': self.stages['B102'], 'work_day': self.today, 'manhours': 4,
+                               'progress_pct': 20, 'contractor': '', 'note': ''}, 403, token=self.a)
+        saved = self.api('work_logs', {'block_stage': self.stages['B101'], 'work_day': self.today, 'manhours': 4,
+                                       'progress_pct': 5, 'contractor': '', 'note': 'A사'}, token=self.a)['id']
+        self.assertEqual(next(r for r in self.api('work_logs') if r['id'] == saved)['contractor'], 'CA')
+        self.assertEqual({row['contractor'] for row in self.api('contractor_summary', token=self.a)}, {'CA'})
+        self.api('order_reports', {'work_order': 'W3', 'report_kind': '지연', 'report_day': self.today,
+                                   'expected_day': self.today, 'note': '남의 작업'}, 403, token=self.a)
+        self.api('order_changes', {'work_order': 'W2', 'after_day': (self.next_monday + timedelta(days=7)).isoformat(),
+                                   'reason': '협력사가 직접 변경'}, 403, token=self.a)
+        self.api('results', {'id': 'D4', 'actual': self.today, 'result': 'x', 'inspection': '합격'}, 403, token=self.a)
+        self.api('my_work', token=self.x, expected=403)
+        self.api('my_work', expected=403)          # administrator: not a company account
+        self.api('account_contractor', {'id': 'admin', 'contractor': 'CA'}, 400)
+
+    def test_confirmed_change_acknowledgement_reply_and_review(self):
+        for order, company in (('W2', 'CA'), ('W4', 'CA'), ('W3', 'CB')):
+            self.api('order_assignments', {'work_order': order, 'contractor': company, 'note': ''})
+        later = (self.next_monday + timedelta(days=7)).isoformat()
+        change = {'work_order': 'W2', 'after_day': later, 'reason': 'B101 선행의장 7일 지연 반영',
+                  'scenario': 'delay=B101:7'}
+        for bad, message in (({'after_day': (self.next_monday + timedelta(days=8)).isoformat()}, '월요일'),
+                             ({'reason': '지연'}, '4자'), ({'after_day': self.next_monday.isoformat()}, '같습니다'),
+                             ({'after_day': (self.monday - timedelta(days=7)).isoformat()}, '오늘 이후'),
+                             ({'start_time': '25:00'}, 'HH:MM')):
+            with self.subTest(bad=bad):
+                self.assertIn(message, self.api('order_changes', {**change, **bad}, 400)['error'])
+        self.assertEqual(next(o for o in self.api('orders') if o['id'] == 'W2')['day'], self.next_monday.isoformat())
+        key = self.api('order_changes', {**change, 'start_time': '08:30'})['id']
+        self.assertEqual(next(o for o in self.api('orders') if o['id'] == 'W2')['day'], later)
+        logged = self.api('order_changes')[0]
+        self.assertEqual((logged['before_day'], logged['after_day'], logged['contractor'], logged['confirmed_by']),
+                         (self.next_monday.isoformat(), later, 'CA', 'admin'))
+        self.assertEqual(self.api('order_changes', token=self.b), [])
+        work = self.api('my_work', token=self.a)
+        card = next(i for i in work['items'] if i['order'] == 'W2')
+        self.assertEqual((card['needs_ack'], card['can_start'], card['start_time'], work['counts']['changes']),
+                         (True, False, '08:30', 1))
+        self.assertIn('변경된 작업지시 확인 필요', card['blockers'])
+        self.assertEqual(card['change']['reason'], change['reason'])
+        self.assertNotIn('W2', [i['order'] for i in self.api('my_work', token=self.b)['items']])
+        # A reply needs the acknowledgement first; only the assigned company can acknowledge.
+        delay = {'work_order': 'W2', 'report_kind': '지연', 'report_day': self.today, 'expected_day': later,
+                 'note': '도장 자재 대기'}
+        self.assertIn('먼저 확인', self.api('order_reports', delay, 400, token=self.a)['error'])
+        self.api('order_acks', {'id': key}, 403, token=self.b)
+        self.api('order_acks', {'id': key}, token=self.a)
+        self.api('order_acks', {'id': key}, 400, token=self.a)
+        card = next(i for i in self.api('my_work', token=self.a)['items'] if i['order'] == 'W2')
+        self.assertFalse(card['needs_ack'])
+        self.assertTrue(card['change']['acknowledged_at'])
+        self.api('order_reports', {**delay, 'note': ''}, 400, token=self.a)
+        first = self.api('order_reports', delay, token=self.a)['id']
+        self.api('order_reports', delay, 400, token=self.a)          # one open reply per order
+        self.api('order_report_reviews', {'id': first, 'decision': '반려'}, 400)
+        self.api('order_report_reviews', {'id': first, 'decision': '반려', 'review_note': '예상일 근거 첨부'})
+        self.api('order_report_reviews', {'id': first, 'decision': '승인'}, 400)
+        self.api('order_reports', delay, token=self.a)                # rejected: the company may reply again
+        # Completion of today's daily order: approving it registers the production result through `results`.
+        done = {'work_order': 'D4', 'report_kind': '완료', 'report_day': self.today, 'labor_mh': 12.5, 'note': '도장 완료'}
+        self.api('order_reports', {**done, 'labor_mh': None}, 400, token=self.a)
+        report = self.api('order_reports', done, token=self.a)['id']
+        pending = self.api('action_items')['items']['replies']
+        self.assertEqual([item['document'] for item in pending if item['work_order'] == 'D4'], [report])
+        self.api('order_report_reviews', {'id': report, 'decision': '승인'}, 400)    # inspection result needed
+        self.api('order_report_reviews', {'id': report, 'decision': '승인', 'inspection': '합격'})
+        result = next(r for r in self.api('production_results') if r['work_order'] == 'D4')
+        self.assertEqual((result['inspection'], result['labor_mh'], result['recorded_by']), ('합격', 12.5, 'admin'))
+        self.assertEqual(next(r for r in self.api('order_reports') if r['id'] == report)['result_id'], result['id'])
+        card = next(i for i in self.api('my_work', token=self.a)['items'] if i['order'] == 'D4')
+        self.assertEqual((card['status'], card['needs_report'], card['today']), ('완료', False, False))
+        self.assertEqual([r['id'] for r in self.api('production_results', token=self.a)], [result['id']])
+        self.assertEqual(self.api('production_results', token=self.b), [])
+        # A weekly change carries its open daily orders along and records each one.
+        self.api('orders', {'id': 'D3', 'activity': 'A3', 'cadence': '일일', 'day': self.next_monday.isoformat(),
+                            'instruction': 'B 일일', 'parent': 'W3'})
+        moved = self.api('order_changes', {'work_order': 'W3', 'after_day': later, 'reason': '선행 블록 지연 반영'})['id']
+        daily = next(c for c in self.api('order_changes') if c['work_order'] == 'D3')
+        self.assertEqual((daily['parent_change'], daily['after_day'], daily['contractor']), (moved, later, 'CB'))
+        self.assertIn('주간 작업지시를 먼저', self.api('order_changes', {
+            'work_order': 'D3', 'after_day': (self.next_monday + timedelta(days=14)).isoformat(), 'reason': '일일만 이동'},
+            400)['error'])
+
+    def test_action_items_and_fixed_query_counts(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        soon = (date.today() + timedelta(days=5)).isoformat()
+        with closing(app.connect()) as db, db:
+            db.execute("INSERT INTO erection_plans VALUES('EP1','B101','DOCK',?,?,'')", (yesterday, yesterday))
+            db.execute("INSERT INTO erection_plans VALUES('EP2','B102','DOCK',?,?,'')", (soon, soon))
+            db.execute("INSERT INTO erection_records VALUES('ER1','B102','DOCK',?,'불합격','용접 결함',?)",
+                       (yesterday, app.now()))
+            db.execute("INSERT INTO hull_milestones VALUES('MSL','H101','진수',?,?,NULL,'')",
+                       ((date.today() + timedelta(days=7)).isoformat(),) * 2)
+            db.execute("UPDATE orders SET inspection='불합격', actual=? WHERE id='W1'", (yesterday,))
+        app.invalidate()
+        board = self.api('action_items')
+        items = board['items']
+        self.assertEqual([i['block'] for i in items['overdue']], ['B101'])
+        self.assertEqual(items['overdue'][0]['days'], 1)
+        self.assertEqual({i['document'] for i in items['inspection']}, {'ER1', 'W1'})
+        self.assertEqual([(i['hull'], i['margin'], i['block']) for i in items['launch']], [('H101', 2, 'B102')])
+        self.assertEqual(set(board['rules']), {'launch', 'inspection', 'overdue', 'replies'})
+        self.api('action_items', token=self.a, expected=403)          # company accounts: never the yard-wide list
+        self.api('user_groups', {'id': 'NONE', 'name': '권한 없음', 'description': ''})
+        self.api('accounts', {'id': 'nobody', 'name': '권한 없음', 'group_id': 'NONE', 'password': self.PASSWORD})
+        self.api('action_items', token=self.login('nobody', self.PASSWORD), expected=403)
+
+        def statements(run):
+            sql = []
+            with closing(app.connect()) as db:
+                db.set_trace_callback(sql.append)
+                run(db)
+            return len(sql)
+        self.api('order_assignments', {'work_order': 'W2', 'contractor': 'CA', 'note': ''})
+        work = lambda db: fieldwork.my_work(db, 'CA')
+        scope = lambda db: fieldwork.scope(db, 'CA')
+        board = lambda db: fieldwork.actions(db, app.MENU_ROUTES['작업지시·실적'] + ['erection_plans', 'erection_records',
+                                                                               'hull_milestones', 'orders'])
+        before = [statements(run) for run in (work, scope, board)]
+        monday = self.next_monday
+        for n in range(5):
+            day = (monday + timedelta(weeks=n)).isoformat()
+            self.api('orders', {'id': f'WX{n}', 'activity': 'A5', 'cadence': '주간', 'day': day, 'instruction': 'x'})
+            self.api('order_assignments', {'work_order': f'WX{n}', 'contractor': 'CA', 'note': ''})
+            self.api('order_changes', {'work_order': f'WX{n}', 'after_day': (monday + timedelta(weeks=n + 1)).isoformat(),
+                                       'reason': '작업 순서 조정'})
+        self.assertEqual([statements(run) for run in (work, scope, board)], before)
 
 
 @unittest.skipUnless(os.environ.get('SHIPYARD_TEST_POSTGRES_URL'), 'PostgreSQL connection pool needs a test server')

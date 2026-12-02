@@ -103,6 +103,35 @@ def build(app):
                                       'read': {'type': 'boolean'}, 'write': {'type': 'boolean'}}}},
                                   'routes': {'type': 'array', 'items': {'type': 'string'}},
                                   'actions': {'type': 'array', 'items': {'type': 'string'}}}}}}}, **auth_fail}})
+    op('/api/erection_whatif', 'get', {
+        'tags': [menus.PLAN_HULL], 'summary': '탑재 일정 지연 시뮬레이션 (블록 지연·크레인 정지·작업 중지)',
+        'description': '탑재 일정 제안(erection_schedule)을 기준으로, 지정한 차질 때문에 움직여야 하는 블록만 다시 배정한 결과를 '
+                       '돌려줍니다. 저장하지 않습니다. 조건은 합쳐서 10개까지 반복해 줄 수 있습니다. '
+                       '탑재 일정 제안과 크레인 작업 배정 조회 권한이 필요합니다.',
+        'parameters': [
+            {'name': 'delay', 'in': 'query', 'description': '블록:지연일수 (1~120), 예: SN2058-221C1:5',
+             'schema': {'type': 'array', 'items': {'type': 'string'}}, 'style': 'form', 'explode': True},
+            {'name': 'crane_down', 'in': 'query', 'description': '크레인:시작일:종료일, 예: FLEET-GC:2026-12-02:2026-12-04',
+             'schema': {'type': 'array', 'items': {'type': 'string'}}, 'style': 'form', 'explode': True},
+            {'name': 'stop', 'in': 'query', 'description': '야드 전체 작업 중지 시작일:종료일 (태풍 등)',
+             'schema': {'type': 'array', 'items': {'type': 'string'}}, 'style': 'form', 'explode': True},
+            {'name': 'weekends', 'in': 'query', 'description': '다시 배정하는 블록의 주말 작업 허용 (1, 기본) 또는 금지 (0)',
+             'schema': {'type': 'string', 'enum': ['1', '0']}}],
+        'responses': {'200': {'description': 'summary, hulls(진수 여유), changes(블록별 이전·이후와 이유), displaced_crane_jobs',
+                              'content': {'application/json': {'schema': {'type': 'object'}}}},
+                      '400': {**ERROR, 'description': '잘못된 시나리오'}, **auth_fail}})
+    op('/api/my_work', 'get', {
+        'tags': [menus.FIELD_MENU], 'summary': '우리 팀 작업 (협력사 계정의 배정 작업 카드)',
+        'description': '로그인한 협력사 계정에 배정된 작업지시만 돌려줍니다: 블록, 작업 위치, 예정 시각, 착수 가능 여부와 막는 이유, '
+                       '확인할 변경, 실적 회신 상태. 「협력사 작업」 메뉴 조회 권한과 계정의 소속 협력사 연결이 필요합니다.',
+        'responses': {'200': {'description': 'contractor, counts(today/changes/reports), items, rules',
+                              'content': {'application/json': {'schema': {'type': 'object'}}}}, **auth_fail}})
+    op('/api/action_items', 'get', {
+        'tags': [menus.PLAN_HULL], 'summary': '오늘 조치할 건 (전 호선)',
+        'description': '진수 여유 부족, 검사 불합격, 탑재 예정일 경과, 협력사 회신 확인 대기를 근거 호선·블록과 함께 돌려줍니다. '
+                       '조회 권한이 없는 항목은 unavailable에 이름만 남깁니다. 협력사 계정은 사용할 수 없습니다.',
+        'responses': {'200': {'description': 'items(launch, inspection, overdue, replies), rules(판정 기준), unavailable',
+                              'content': {'application/json': {'schema': {'type': 'object'}}}}, **auth_fail}})
     op('/api/meta', 'get', {'tags': ['공통'], 'summary': '화면 구성 메타데이터 (메뉴, 입력 필드, 선택값)', 'security': [],
                             'responses': {'200': {'description': '', 'content': {'application/json': {'schema': {'type': 'object'}}}}}})
     op('/api/group_permissions_bulk', 'post', {

@@ -239,6 +239,8 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'equipment-monitoring.jpg').read_bytes(), 'image/jpeg')
         if self.path == '/yard-shuttle.jpg':
             return self.send(200, (ROOT / 'yard-shuttle.jpg').read_bytes(), 'image/jpeg')
+        if self.path == '/whatif.jpg':
+            return self.send(200, (ROOT / 'whatif.jpg').read_bytes(), 'image/jpeg')
         if urlsplit(self.path).path in ('/shuttle', '/shuttle/'):
             return self.send(200, (ROOT / 'shuttle.html').read_bytes(), 'text/html')
         if self.path.startswith('/shuttle/nav/'):
@@ -251,6 +253,11 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'hull-progress.html').read_bytes(), 'text/html')
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
+        if urlsplit(self.path).path in ('/whatif', '/whatif/'):
+            return self.send(200, (ROOT / 'whatif.html').read_bytes(), 'text/html')
+        if urlsplit(self.path).path in ('/work', '/work/'):
+            # Subcontractor field screen: the company's work orders, change acknowledgement and replies.
+            return self.send(200, (ROOT / 'work.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/process-guide', '/process-guide/'):
             return self.send(200, (ROOT / 'process-guide.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/equipment', '/equipment/'):

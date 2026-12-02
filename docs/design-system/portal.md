@@ -1,6 +1,6 @@
 # Portal
 
-대상: `apps/portal/index.html`(로그인·홈), `control.html`(생산 관제), `map.html`(야드 지도·장비 모니터링), `process-guide.html`.
+대상: `apps/portal/index.html`(로그인·홈), `control.html`(생산 관제), `whatif.html`(탑재 지연 시뮬레이션), `work.html`(우리 팀 작업), `map.html`(야드 지도·장비 모니터링), `process-guide.html`.
 
 ## 브랜드와 진입
 
@@ -13,6 +13,12 @@
 - 서비스 카드는 `auto-fill, minmax(245px, 1fr)` 격자. 호버 시 테두리 `action-border-strong` + `shadow-sm` + 표지 이미지 1.025배 확대(`slow`). 위치를 띄우지 않는다.
 - 지표 숫자는 `tabular-nums`. 값이 없으면 `—`를 표시하고 0으로 채우지 않는다.
 - 생산 관제의 계획·예측·완료·지연·시뮬레이션은 `plan / forecast / done / late / sim` 토큰을 쓴다.
+- 탑재 지연 시뮬레이션은 기준 계획을 `plan`(빈 원), 시나리오 결과를 `sim`(채운 원과 연결선)으로 그리고, 진수 예정선은 `danger`, 오늘은 `action`이다. 상단 배지로 저장하지 않는 시뮬레이션임을 밝힌다. 헤더 내비게이션은 생산 관제를 현재 위치로 둔다(관제에서 들어가는 하위 화면).
+- 생산 관제의 오늘 조치할 건은 묶음마다 위 테두리 색(진수·검사 `danger`, 예정일 경과 `warning`, 협력사 회신 `info`, 0건 `success`)과 숫자·제목을 함께 쓴다. 항목은 44px 이상 버튼이다.
+- 시뮬레이션 결과가 지금 조건과 다르면 `warning` 띠(`재계산 필요`)를 위에 두고 결과를 흐리게 한다. 공유·확정 버튼은 끈다.
+- 권한이 없는 화면은 본문 대신 패널 하나(제목 · 사유 · 돌아가기 버튼)만 보여 준다. 빈 입력 폼을 남기지 않는다.
+- 우리 팀 작업은 모바일 우선 한 열 카드다. 위쪽 4칸 탭(숫자 + 이름)은 헤더 아래에 고정하고, 카드 왼쪽 테두리 색은 변경 확인 `warning`, 보고 대기·반려 `danger`, 오늘 `info`, 완료 `success`다. 버튼은 카드 폭 전체, 44px 이상.
+- 고정 헤더 아래로 스크롤해 들어가는 상세 패널과 카드는 `scroll-margin-top: calc(var(--siws-header-h) + …)`를 둔다.
 - 야드 지도의 시설 종류 색은 `--siws-facility-*`이다. 같은 종류는 Twin과 같은 색 계열을 쓴다.
 - 지도 본문 높이는 `calc(100dvh - var(--siws-header-h))` 기준이다.
 
