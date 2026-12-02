@@ -32,3 +32,18 @@
 - 설비 이상 알림: 관리자가 장비 수집을 시작한 뒤 훈련 1회로 실제 InfluxDB 조회·NCR 초안을 확인. 알림 보관 정책은 없다.
 - 도우미의 시뮬레이션 자연어 답변(Ollama)과 원격 DB의 `fieldwork_probe` 측정은 아직 하지 않았다.
 - README 규모 표의 테스트 수는 갱신하지 않았다.
+
+## README 「12월 2일 화면과 업무 흐름」과 시연 GIF
+
+- Codex가 README 절, `docs/ai-workflow.md`, 하네스 그림 문구를 작성하고 GIF 3개(`home-cards`, `hull-progress-3d`, `equipment-alerts`)를 만든 뒤 토큰 소진으로 멈췄다. Claude가 이어서 마무리했다.
+- `docs/media/portal/subcontractor-work.gif`: 임시 SQLite ERP·포털·헤드리스 Chrome(390px)에서 임시 협력사 계정으로 로그인 → `/work` → 변경 내용 확인 → 지연 회신 → 일일 작업 완료 회신(공수 12.5시간)을 녹화했다. 실제 DB와 계정은 쓰지 않았다. 녹화 스크립트는 `tools/browser_smoke.py`의 `fixture`·`serve`를 재사용한 일회성 스크립트라 저장소에 넣지 않았다.
+- 트윈 사원 보행 GIF는 만들지 못했다. `WalkPresetCapture` PlayMode 테스트를 돌리려 했으나 Unity 에디터가 프로젝트를 열고 있어 batchmode가 거부됐고, 복제한 프로젝트에서는 라이선스 클라이언트 연결(`LicenseClient-hoon` 채널)이 반복 실패했다. README의 해당 칸은 GIF 대신 [보행 검증 기록](twin-walk-presets.md)으로 연결했다.
+- `tools/readme_diagrams.py` 문구 변경에 맞춰 `docs/media/readme/ai-harness.svg`를 다시 생성했다.
+- 검증: README의 로컬 링크 전부 존재, `tools/verify portal design` 통과(포털 29건, 디자인 토큰 147개), `tools/test_handoffs.py` 4건·`tools/test_pre_push.py` 13건 통과, `tools/pre_push.py --base 9a8b3e4` 차단 없음.
+- 커밋은 작업 단위로 나눴다: 트윈 보행, 포털 홈 카드 표지, 공용 스킬·푸시 검사·훅, README·GIF. 푸시는 하지 않았다.
+
+### 남은 항목
+
+- 트윈 사원 보행 GIF: Unity 에디터를 닫고 `SIWS_WALK_CAPTURE=<폴더> <Unity> -batchmode -projectPath apps/twin/unity -runTests -testPlatform PlayMode -testFilter ShipyardTwin.Tests.WalkPresetCapture`로 프레임을 뽑아(`Worker`·`Follow` 폴더) GIF로 묶은 뒤 README 칸에 연결한다.
+- `apps/portal/.env.example`(미추적)은 샌드박스가 `.env.*` 읽기를 막아 내용을 확인하지 못해 커밋하지 않았다.
+- `generated_images/`, `.claude/worktrees/`는 커밋 대상이 아니다.

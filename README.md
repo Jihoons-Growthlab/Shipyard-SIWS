@@ -14,6 +14,22 @@
 | 조선소 도우미 | [로컬 LLM과 MCP 조회 도구](docs/apps/assistant.md) |
 | 인프라 | [서버 분리, 접속 경로와 보안, 운영](docs/apps/infrastructure.md) |
 
+## 12월 2일 화면과 업무 흐름
+
+생산관리자가 **오늘 조치할 건 → 탑재 영향 검토 → 작업지시 변경 확정**까지 진행하고, 협력사는 자기 회사에 배정된 작업의 변경을 확인해 실적이나 지연 사유를 회신합니다. 호선 진척과 설비 알림도 같은 포털에서 열 수 있습니다.
+
+| 화면 | 바뀐 사용 흐름과 구현 | 시연 |
+| --- | --- | --- |
+| **운영 홈** `/` | 상단의 **생산·설비** 메뉴로 각 화면을 이동합니다. 홈 카드 이미지는 16:9로 맞추고 위치를 고정해 이미지 로딩 때 카드가 밀리지 않게 했습니다. `apps/portal/index.html`이 역할별 카드와 지연 로딩을, `portal.py`가 전용 표지 이미지 경로를 맡습니다. 헤더는 `tools/design-check.py --write`의 공통 정의에서 생성합니다. | [홈 카드 GIF](docs/media/portal/home-cards.gif) |
+| **생산 관제** `/control` | 진수 여유 부족·검사 불합격·탑재 예정일 경과·회신 확인 대기를 **오늘 조치할 건**에서 찾고, 근거 블록 상세로 이동합니다. `control.html`에서 선택 블록을 시뮬레이션에 넘기고 협력사 회신을 승인·반려합니다. `apps/erp/fieldwork.py`가 조치 목록을 제공합니다. | [관제 조작 GIF](docs/media/portal/production-control.gif) |
+| **탑재 지연 시뮬레이션** `/whatif` | 지연 조건에 따른 연쇄 영향과 진수 여유를 비교합니다. 조건을 수정하면 이전 결과에 재계산 필요를 표시하고, 마지막 조건을 지우면 결과와 공유 주소가 정리됩니다. `whatif.html`의 **작업지시 변경 검토**에서 권한 있는 관리자가 사유를 적고 건별로 확정합니다. | [지연 계산 GIF](docs/media/portal/erection-whatif.gif) |
+| **우리 팀 작업** `/work` | 협력사 담당자가 오늘 작업·변경 확인·실적 보고를 모바일에서 처리합니다. `work.html`의 작업 카드는 ERP의 업체별 배정 범위를 따릅니다. `fieldwork.py`가 계정 연결, 작업 배정, 변경 확인, 회신 이력을 관리합니다. | [협력사 화면 GIF](docs/media/portal/subcontractor-work.gif) |
+| **호선 진척 3D** `/hull-progress/` | 호선 카드로 대상 선박을 고르고, 탑재 완료 블록과 반투명 미탑재 블록을 돌려 봅니다. `hull_progress_dashboard.py`가 공수·검사 실적을 집계하고 `hull_models.py`가 Unity의 OBJ를 전송합니다. `hull-progress.html`은 형상이 없는 호선에 목록을 제공합니다. | [호선 3D GIF](docs/media/portal/hull-progress-3d.gif) |
+| **설비 이상 알림** `/equipment/alerts` | 정격하중 초과·비정상 선회와 속도·신호 끊김을 한 목록에서 보고, 상세에서 계측 근거와 NCR 초안을 엽니다. `equipment_alerts.py`가 감지·확인·해제·NCR 연계를, `equipment-alerts.html`이 목록과 상세를 맡습니다. | [훈련 알림 GIF](docs/media/portal/equipment-alerts.gif) |
+| **트윈 3인칭 보행** `/twin/` | 걸어보기 시작점을 고를 때 지면 보정 여부를 표시합니다. 바다 클릭을 안벽 보행으로 보정하던 경로를 막고, 사원 프리셋에 안전모·반사 조끼·장갑·작업화를 추가했습니다. 시작점은 `WalkStartPicker.cs`, 이동과 카메라는 `YardWalking.cs`·`OrbitCameraRig.cs`, 캐릭터는 `JoseonFigure.cs`에서 개선했습니다. | [보행 검증 기록](docs/handoffs/twin-walk-presets.md) |
+
+[포털 화면별 상세](docs/apps/portal.md) · [기능 통합 검증](docs/handoffs/feature-integration-2026-12-02.md) · [트윈 보행 검증](docs/handoffs/twin-walk-presets.md)
+
 ## 왜 만들었나
 
 디지털 트윈 업무를 하면서 **직접 처음부터 구축해 보고 싶었습니다.** 막상 시작하니 가장 큰 문제는 3D가 아니라 **데이터가 없다는 것**이었습니다. 크레인이 어떤 블록을 언제 들어 올리는지, 블록이 어디에 쌓여 있다가 어느 도크로 가는지 알려 줄 원천이 없었습니다.
@@ -77,9 +93,12 @@ Claude Code와 Codex로 개발하면서 처음에는 매번 같은 설명을 반
 - **컨텍스트:** `AGENTS.md`와 앱별 `CLAUDE.md`에 어디부터 읽을지, 무엇을 지킬지 적었습니다. 앱 사이 규칙은 [연동 기준](shared/contracts/README.md), Unity 수정 위치는 [작업별 경로](apps/twin/docs/project-map.md)에 둡니다.
 - **자동 검사:** Claude Code 훅이 파일을 고칠 때마다 Python·JSON·셸 문법을, 작업을 마칠 때 `git diff --check`를 검사합니다. 앱별 테스트는 `tools/verify erp portal twin design` 한 명령으로 돌립니다.
 - **교차 리뷰:** 한 에이전트의 변경분을 다른 에이전트가 다시 읽고, 고치기 전 코드에서 실패가 재현되는지까지 확인합니다. 예를 들어 크레인 정격하중표 작업은 Codex 리뷰 → Claude 수정 → 수정 전 코드로 3건 실패 재현 → 수정 후 3/3 통과 → Codex 독립 재검증 순으로 진행했습니다. [리뷰 기록](docs/handoffs/herdr-review.md)
-- **보안 가드레일:** 에이전트는 샌드박스에서 실행되고 `.env`와 `~/.ssh` 읽기가 막혀 있습니다. 비밀번호·토큰과 로컬 DB는 `.gitignore`로 Git에서 빼고, 문서에는 IP·이메일 같은 개인 접속 정보를 쓰지 않습니다. 테스트는 실제 DB 대신 임시 SQLite로 돌립니다.
+- **공용 스킬과 모델 선택:** `.agents/skills/`의 푸시 준비, 권한 검토, 브라우저 점검, 서비스 진단, ERP 조회, 포털 UI, 트윈 작업 절차를 공유합니다. Claude 명령은 해당 절차를 읽는 진입점입니다. 반복 조회와 요약, 일반 구현, 권한·캐시·계약 검토에 각각 필요한 모델을 고르는 기준도 정리했습니다.
+- **Herdr 교차 리뷰:** 구현 담당이 `sh tools/herdr-review claude "범위와 검증 결과"` 또는 `… codex …`를 실행하면 같은 worktree를 읽는 독립 리뷰 세션이 열립니다. 반환된 주소로 앱에서 미리보거나 `hc attach <주소> --observe`로 지켜볼 수 있습니다. `wait`·`read`와 완료 표식으로 결과를 확인하고, `python3 -B tools/handoffs.py [작업명]`으로 다른 worktree의 인수인계를 찾습니다.
+- **반복 검증과 푸시 전 검사:** `python3 -B tools/browser_smoke.py`는 임시 ERP·SQLite·계정에서 로그인과 역할별 접근을 확인합니다. `--scenario whatif`는 관제에서 지연 가정으로 이동하고 조건을 삭제하는 흐름까지 봅니다. `tools/pre_push.py`는 푸시 대상 커밋의 비밀 파일·로컬 DB와 일부 자격 증명 형식을 검사하고 경로만 출력합니다. 업체별 데이터 격리는 별도 ERP 테스트에서 확인합니다.
+- **훅 적용 범위:** Claude의 파일 경로와 Codex의 패치 입력을 같은 검사기로 처리하고, 작업 디렉터리의 Git 루트를 기준으로 검사합니다. Codex 자동 훅은 클라이언트에서 신뢰를 부여해야 실행됩니다.
 
-[AI 작업·리뷰 절차](docs/ai-workflow.md)
+[AI 작업·리뷰 절차](docs/ai-workflow.md) · [Herdr 사용법](docs/herdr-review.md) · [공용 스킬 검증](docs/handoffs/shared-siws-skills.md)
 
 ### 2. 접속 경로마다 다른 게이트
 
