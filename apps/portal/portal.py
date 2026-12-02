@@ -254,6 +254,9 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'apps.json').read_bytes())
         if self.path == '/yard-hero.jpg':
             return self.send(200, (ROOT / 'yard-hero.jpg').read_bytes(), 'image/jpeg')
+        if self.path in ('/cover-erp.jpg', '/cover-hull-progress.jpg',
+                         '/cover-equipment-alerts.jpg', '/cover-work.jpg'):
+            return self.send(200, (ROOT / self.path[1:]).read_bytes(), 'image/jpeg')
         if self.path == '/production-control.jpg':
             return self.send(200, (ROOT / 'production-control.jpg').read_bytes(), 'image/jpeg')
         if self.path == '/equipment-monitoring.jpg':

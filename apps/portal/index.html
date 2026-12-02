@@ -65,8 +65,8 @@ article:not(.monitor) .actions{margin-top:auto}
 #apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px}
 .app-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;overflow:hidden;padding:0;color:var(--ink);background:var(--siws-bg-surface);border:1px solid var(--line);border-radius:13px;box-shadow:0 3px 10px #12244209;min-width:0;font:inherit;text-decoration:none}
 .app-card[href]:hover,button.app-card:hover{filter:none;border-color:var(--siws-action-border-strong);box-shadow:0 7px 18px #183b5020;transform:translateY(-2px)}
-.app-cover{display:block;width:100%;height:146px;object-fit:cover;object-position:50% 46%;background:#17334c}
-.app-card:nth-child(2) .app-cover{object-position:50% 50%}
+.app-media{display:block;aspect-ratio:16/9;overflow:hidden;background:var(--siws-bg-muted)}
+.app-cover{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 .app-content{padding:14px 16px}
 .app-heading{display:flex;align-items:center;gap:8px}
 .small-symbol{display:grid;place-items:center;width:23px;height:23px;border-radius:5px;background:var(--siws-action-selected);color:var(--siws-action-ink);font-size:15px}
@@ -549,10 +549,15 @@ function addApp({title, description, icon, image, url, run, unavailable}) {
   if (url) card.href = url;
   if (run) { card.type = 'button'; card.onclick = () => run(card); }
   if (unavailable) card.setAttribute('aria-disabled','true');
+  const media = document.createElement('span');
+  media.className = 'app-media';
   const picture = document.createElement('img');
   picture.classList.add('app-cover');
   picture.src = image || '/yard-hero.jpg';
   picture.alt = '';
+  picture.loading = 'lazy';
+  picture.decoding = 'async';
+  media.append(picture);
   const content = document.createElement('div');
   content.className = 'app-content';
   const heading = document.createElement('div');
@@ -574,7 +579,7 @@ function addApp({title, description, icon, image, url, run, unavailable}) {
   const detail = document.createElement('p');
   detail.textContent = description;
   content.append(heading,detail);
-  card.append(picture,content);
+  card.append(media,content);
   el('apps').append(card);
 }
 async function launchTwin(card) {
@@ -593,10 +598,10 @@ async function configure() {
   const hidden = [];
   const offer = (show, app) => show ? addApp(app) : hidden.push(app.title);
   offer(allowed('my_work') && company, {title:'우리 팀 작업',description:'오늘 작업 · 변경 확인 · 완료·공수와 지연 사유 회신',icon:'✓',
-    image:'/production-control.jpg',url:'/work'});
+    image:'/cover-work.jpg',url:'/work'});
   offer(!user || Object.values(user.menus || {}).some(m => m.read || m.write) || user.group_id === 'ADMIN',
     {title:'생산관리 ERP',description:company ? '배정받은 작업지시 · 공수 실적 (자사 범위)' : '호선 일정 · 작업지시 · 구매·재고 · 품질',icon:'▤',
-    image:'/yard-hero.jpg',url:'/erp/'});
+    image:'/cover-erp.jpg',url:'/erp/'});
   offer(!company && allowed('hulls'), {title:'생산 관제',description:'오늘 조치할 건 · 호선별 주간 탑재 · 의장과 자재 · 도크와 안벽 계획·실적',icon:'▦',
     image:'/production-control.jpg',url:'/control'});
   offer(!company && allowed('erection_schedule', 'crane_assignments'), {title:'탑재 지연 시뮬레이션',
@@ -604,13 +609,13 @@ async function configure() {
     image:'/whatif.jpg',url:'/whatif'});
   offer(!company && allowed('hull_progress', 'erection_plans', 'erection_records'), {title:'호선 진척 대시보드',
     description:'계획·실적 공수 · 탑재 진척률 · 지연 블록',icon:'▥',
-    image:'/production-control.jpg',url:'/hull-progress/'});
+    image:'/cover-hull-progress.jpg',url:'/hull-progress/'});
   offer(allowed('shuttle_network'), {title:'야드 셔틀',description:'버스 노선 · 정류장 · 배차간격과 다음 출발',icon:'↔',
     image:'/yard-shuttle.jpg',url:'/shuttle/'});
   offer(!company, {title:'장비 모니터링',description:'조선소 지도 · 크레인 · 중장비 · 차량 위치와 수신 로그',
     icon:'◈', image:'/equipment-monitoring.jpg', url:'/equipment/'});
   offer(!company, {title:'설비 이상 알림',description:'정격하중 초과 · 비정상 선회·속도 · 신호 끊김 · NCR 초안',
-    icon:'⚠', image:'/equipment-monitoring.jpg', url:'/equipment/alerts'});
+    icon:'⚠', image:'/cover-equipment-alerts.jpg', url:'/equipment/alerts'});
   el('apps-note').hidden = !user || !hidden.length;
   el('apps-note').textContent = `이 계정의 권한으로 쓸 수 없는 화면 ${hidden.length}개(${hidden.join(', ')})는 표시하지 않았습니다.`;
   if (company) return;
