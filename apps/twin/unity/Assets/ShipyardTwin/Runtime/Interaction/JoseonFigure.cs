@@ -87,6 +87,16 @@ namespace ShipyardTwin
         private static readonly Color Mouth = new Color(0.25f, 0.08f, 0.07f);
         private static readonly Color Eye = new Color(0.05f, 0.04f, 0.04f);
 
+        // Safety details of the walked 사원 (restrained: faded, worn colours that still read from the follow camera).
+        private static readonly Color Helmet = new Color(0.93f, 0.76f, 0.2f);
+        private static readonly Color HelmetRim = new Color(0.78f, 0.6f, 0.14f);
+        private static readonly Color SafetyVest = new Color(0.86f, 0.47f, 0.18f);
+        private static readonly Color Reflective = new Color(0.86f, 0.88f, 0.84f);
+        private static readonly Color BootLeather = new Color(0.24f, 0.17f, 0.11f);
+        private static readonly Color BootSole = new Color(0.1f, 0.09f, 0.08f);
+        private static readonly Color ToeCap = new Color(0.36f, 0.3f, 0.24f);
+        private static readonly Color Glove = new Color(0.72f, 0.66f, 0.52f);
+
         // Overseer (관리자).
         private static readonly Color OverseerSkin = new Color(0.72f, 0.54f, 0.42f);
         private static readonly Color Coat = new Color(0.17f, 0.17f, 0.24f);
@@ -494,18 +504,27 @@ namespace ShipyardTwin
 
         // ================================================================ models
 
-        public static JoseonFigure Build(AvatarKit kit, FigureModel model, Transform parent, string name)
+        /// <param name="safetyGear">
+        /// 사원 only: the walked default worker keeps the same hemp silhouette, headband and gait but wears a yard hard hat
+        /// over the headband, a faded safety-orange vest with reflective bands (front and back, so the follow camera reads
+        /// it from behind), work gloves and leather work boots with a sole and toe cap instead of straw sandals. The
+        /// crawling carrier and the cart pullers keep the plain model.
+        /// </param>
+        public static JoseonFigure Build(AvatarKit kit, FigureModel model, Transform parent, string name, bool safetyGear = false)
         {
             switch (model)
             {
                 case FigureModel.Overseer: return BuildOverseer(kit, parent, name);
                 case FigureModel.Noble: return BuildNoble(kit, parent, name);
-                default: return BuildLaborer(kit, parent, name);
+                default: return BuildLaborer(kit, parent, name, safetyGear);
             }
         }
 
-        /// <summary>사원: thin, stooped, ragged beige hemp jacket under a torn vest, rope belt, cropped trousers, straw sandals.</summary>
-        private static JoseonFigure BuildLaborer(AvatarKit kit, Transform parent, string name)
+        /// <summary>
+        /// 사원: thin, stooped, ragged beige hemp jacket under a torn vest, rope belt, cropped trousers, straw sandals
+        /// (with <paramref name="safetyGear"/>: hard hat, reflective vest, gloves and work boots; see <see cref="Build"/>).
+        /// </summary>
+        private static JoseonFigure BuildLaborer(AvatarKit kit, Transform parent, string name, bool safetyGear = false)
         {
             var s = new Style
             {
@@ -519,19 +538,38 @@ namespace ShipyardTwin
             kit.Part(f.Hips, PrimitiveType.Cube, new Vector3(-0.07f, 0.0f, -0.102f), new Vector3(0.08f, 0.08f, 0.008f), Patch);
 
             var spine = f.Spine;
+            var vest = safetyGear ? SafetyVest : Vest;
             kit.Part(spine, PrimitiveType.Capsule, new Vector3(0f, 0.22f, 0f), new Vector3(0.3f, 0.32f, 0.2f), Hemp);
             kit.Segment(spine, PrimitiveType.Capsule, new Vector3(-0.18f, 0.43f, 0f), new Vector3(0.18f, 0.43f, 0f), 0.11f, Hemp);
-            kit.Part(spine, PrimitiveType.Cube, new Vector3(0f, 0.26f, -0.092f), new Vector3(0.33f, 0.42f, 0.035f), Vest);
+            kit.Part(spine, PrimitiveType.Cube, new Vector3(0f, 0.26f, -0.092f), new Vector3(0.33f, 0.42f, 0.035f), vest);
             for (var i = 0; i < 2; i++)
             {
                 var side = i == 0 ? -1f : 1f;
                 kit.Part(spine, PrimitiveType.Cube, new Vector3(side * 0.11f, 0.24f, 0.092f), Quaternion.Euler(0f, 0f, side * 5f),
-                    new Vector3(0.1f, 0.4f - i * 0.05f, 0.035f), Vest);
+                    new Vector3(0.1f, 0.4f - i * 0.05f, 0.035f), vest);
                 kit.Segment(spine, PrimitiveType.Cube, new Vector3(side * 0.06f, 0.47f, 0.1f), new Vector3(-side * 0.04f, 0.24f, 0.11f), 0.04f, HempDark);
+                if (!safetyGear) continue;
+                // Reflective bands across each front panel, level with the back bands.
+                foreach (var y in new[] { 0.17f, 0.33f })
+                    kit.Part(spine, PrimitiveType.Cube, new Vector3(side * 0.112f, y, 0.112f), Quaternion.Euler(0f, 0f, side * 5f),
+                        new Vector3(0.1f, 0.032f, 0.006f), Reflective);
             }
 
-            kit.Part(spine, PrimitiveType.Cube, new Vector3(0.07f, 0.12f, -0.112f), Quaternion.Euler(0f, 0f, -6f), new Vector3(0.09f, 0.11f, 0.01f), Patch);
-            kit.Part(spine, PrimitiveType.Cube, new Vector3(-0.12f, 0.31f, 0.112f), Quaternion.Euler(0f, 0f, 9f), new Vector3(0.07f, 0.07f, 0.01f), HempDark);
+            if (safetyGear)
+            {
+                // Two bands across the back: what the follow camera sees most of the time.
+                foreach (var y in new[] { 0.17f, 0.33f })
+                    kit.Part(spine, PrimitiveType.Cube, new Vector3(0f, y, -0.112f), new Vector3(0.335f, 0.034f, 0.006f), Reflective);
+                // Shoulder straps over the hemp jacket.
+                for (var i = 0; i < 2; i++)
+                    kit.Segment(spine, PrimitiveType.Cube, new Vector3((i == 0 ? -1f : 1f) * 0.1f, 0.47f, -0.09f),
+                        new Vector3((i == 0 ? -1f : 1f) * 0.1f, 0.47f, 0.09f), 0.05f, vest);
+            }
+            else
+            {
+                kit.Part(spine, PrimitiveType.Cube, new Vector3(0.07f, 0.12f, -0.112f), Quaternion.Euler(0f, 0f, -6f), new Vector3(0.09f, 0.11f, 0.01f), Patch);
+                kit.Part(spine, PrimitiveType.Cube, new Vector3(-0.12f, 0.31f, 0.112f), Quaternion.Euler(0f, 0f, 9f), new Vector3(0.07f, 0.07f, 0.01f), HempDark);
+            }
             kit.Part(spine, PrimitiveType.Cylinder, new Vector3(0f, 0.0f, 0f), new Vector3(0.33f, 0.022f, 0.225f), Rope);   // rope belt
             kit.Part(spine, PrimitiveType.Sphere, new Vector3(0.06f, 0.0f, 0.11f), Vector3.one * 0.05f, Rope);
             kit.Segment(spine, PrimitiveType.Cube, new Vector3(0.06f, -0.01f, 0.115f), new Vector3(0.075f, -0.15f, 0.12f), 0.018f, Rope);
@@ -543,7 +581,20 @@ namespace ShipyardTwin
             kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0.075f), new Vector3(0.13f, 0.06f, 0.08f), Stubble);
             kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.06f, 0.104f), new Vector3(0.045f, 0.032f, 0.02f), Mouth);   // open, panting
             kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.17f, -0.015f), new Vector3(0.2f, 0.15f, 0.2f), Hair);
-            kit.Part(head, PrimitiveType.Sphere, new Vector3(0.01f, 0.25f, -0.035f), new Vector3(0.075f, 0.065f, 0.075f), Hair);
+            if (safetyGear)
+            {
+                // Hard hat over the headband: dome, centre ridge, narrow rim and a short peak; the headband and its
+                // tails still show below the rim.
+                kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.2f, -0.01f), new Vector3(0.235f, 0.17f, 0.25f), Helmet);
+                kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.2f, -0.01f), new Vector3(0.045f, 0.182f, 0.262f), HelmetRim);
+                kit.Part(head, PrimitiveType.Cylinder, new Vector3(0f, 0.168f, -0.005f), new Vector3(0.25f, 0.005f, 0.265f), HelmetRim);
+                kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.17f, 0.115f), Quaternion.Euler(-6f, 0f, 0f),
+                    new Vector3(0.17f, 0.014f, 0.08f), Helmet);
+            }
+            else
+            {
+                kit.Part(head, PrimitiveType.Sphere, new Vector3(0.01f, 0.25f, -0.035f), new Vector3(0.075f, 0.065f, 0.075f), Hair);
+            }
             kit.Part(head, PrimitiveType.Cylinder, new Vector3(0f, 0.16f, 0f), new Vector3(0.21f, 0.02f, 0.214f), Headband);
             kit.Part(head, PrimitiveType.Sphere, new Vector3(0f, 0.16f, -0.108f), Vector3.one * 0.045f, Headband);
             var tails = f.Loose(head, "HeadbandTails", new Vector3(0f, 0.16f, -0.115f), Quaternion.Euler(20f, 0f, 0f), 45f, 14f, 0.7f);
@@ -559,13 +610,25 @@ namespace ShipyardTwin
                 if (i == 1) kit.Part(leg.Thigh, PrimitiveType.Cube, new Vector3(0f, -0.25f, 0.074f), new Vector3(0.08f, 0.12f, 0.01f), Patch);
                 kit.Segment(leg.Shin, PrimitiveType.Cylinder, new Vector3(0f, -0.02f, 0f), new Vector3(0f, -0.14f, 0f), 0.13f, HempDark);
                 Limb(kit, leg.Shin, s.Shin, 0.09f, Skin);
-                Sandal(kit, leg.Foot, s);
+                if (safetyGear)
+                {
+                    // Boot shaft to mid-shin with a turned cuff, so the boots read as one dark block below the trousers.
+                    kit.Segment(leg.Shin, PrimitiveType.Cylinder, new Vector3(0f, -s.Shin + 0.17f, 0f), new Vector3(0f, -s.Shin + 0.01f, 0f), 0.112f, BootLeather);
+                    kit.Segment(leg.Shin, PrimitiveType.Cylinder, new Vector3(0f, -s.Shin + 0.185f, 0f), new Vector3(0f, -s.Shin + 0.15f, 0f), 0.124f, ToeCap);
+                    WorkBoot(kit, leg.Foot, s);
+                }
+                else
+                {
+                    Sandal(kit, leg.Foot, s);
+                }
                 var arm = f._arms[i];
                 Limb(kit, arm.Upper, s.UpperArm, 0.11f, Hemp);
                 Rags(kit, arm.Upper, new Vector3(0f, -0.17f, 0f), 0.055f, 0.055f, 4, 0.04f, 0.08f, Hemp);
                 kit.Segment(arm.Upper, PrimitiveType.Capsule, new Vector3(0f, -0.18f, 0f), new Vector3(0f, -s.UpperArm, 0f), 0.08f, Skin);
                 Limb(kit, arm.Fore, s.Forearm, 0.075f, Skin);
-                Hand(kit, arm.Fore, s.Forearm, arm.Side, Skin);
+                if (safetyGear)
+                    kit.Segment(arm.Fore, PrimitiveType.Cylinder, new Vector3(0f, -s.Forearm + 0.05f, 0f), new Vector3(0f, -s.Forearm + 0.005f, 0f), 0.088f, Glove);
+                Hand(kit, arm.Fore, s.Forearm, arm.Side, safetyGear ? Glove : Skin);
             }
 
             return f;
@@ -733,6 +796,22 @@ namespace ShipyardTwin
             kit.Part(foot, PrimitiveType.Sphere, new Vector3(0f, ground + 0.03f, s.ToeAhead - 0.01f), new Vector3(0.06f, 0.035f, 0.05f), Straw);
             kit.Segment(foot, PrimitiveType.Cylinder, new Vector3(-0.045f, ground + 0.02f, -0.03f), new Vector3(0.045f, ground + 0.02f, -0.03f), 0.014f, Straw);
             kit.Part(foot, PrimitiveType.Cylinder, new Vector3(0f, 0.01f, 0f), new Vector3(0.095f, 0.03f, 0.095f), Straw);
+        }
+
+        /// <summary>
+        /// Leather work boot (bone at the ankle, +z toes): dark rubber sole with a heel block, rounded upper, lighter toe
+        /// cap and an ankle collar. The sole's underside sits at the sole point (-<see cref="Style.Ankle"/>), like the sandal.
+        /// </summary>
+        private static void WorkBoot(AvatarKit kit, Transform foot, Style s)
+        {
+            var mid = (s.ToeAhead - s.HeelBehind) / 2f;
+            var length = s.ToeAhead + s.HeelBehind;
+            var ground = -s.Ankle;
+            kit.Part(foot, PrimitiveType.Cube, new Vector3(0f, ground + 0.014f, mid + 0.006f), new Vector3(0.112f, 0.028f, length + 0.05f), BootSole);
+            kit.Part(foot, PrimitiveType.Cube, new Vector3(0f, ground + 0.022f, -s.HeelBehind + 0.02f), new Vector3(0.104f, 0.044f, 0.06f), BootSole);
+            kit.Part(foot, PrimitiveType.Sphere, new Vector3(0f, ground + 0.056f, mid), new Vector3(0.108f, 0.1f, length + 0.03f), BootLeather);
+            kit.Part(foot, PrimitiveType.Sphere, new Vector3(0f, ground + 0.046f, s.ToeAhead - 0.008f), new Vector3(0.1f, 0.068f, 0.09f), ToeCap);
+            kit.Part(foot, PrimitiveType.Cylinder, new Vector3(0f, 0.0f, -0.012f), new Vector3(0.108f, 0.04f, 0.114f), BootLeather);
         }
 
         private static void Shoe(AvatarKit kit, Transform foot, Style s, Color upper)

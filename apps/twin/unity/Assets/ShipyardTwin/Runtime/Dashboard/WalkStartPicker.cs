@@ -4,15 +4,19 @@ using UnityEngine.UIElements;
 namespace ShipyardTwin
 {
     /// <summary>
-    /// 걸어보기 starts where the user chooses: pressing the top-bar button (when not walking) asks for a point in the yard,
-    /// a marker under the pointer shows whether the ground there is walkable (yard walk surfaces only), and a click
-    /// starts the walk at that point (<see cref="OrbitCameraRig.WalkStart"/>). Esc, the button again or 취소 cancels.
-    /// Leaving a walk still goes through the button as before. Drags move the camera and do not pick.
+    /// 걸어보기 starts where the user chooses: pressing the top-bar button (when not walking) asks for a point in the yard.
+    /// Under the pointer a marker previews the start with the walk's own test (<see cref="YardWalking.TryFindStart"/>:
+    /// yard walk surface, room for the body, a step possible both ways, within 20 m of the pointer; never from a pointer
+    /// on the water): a static blue pin snapped to where the walker will stand, or grey when there is none. A click (press and release
+    /// off the dashboard, hardly moved) starts the walk exactly there (<see cref="OrbitCameraRig.TryWalkFrom"/>); a click
+    /// elsewhere only says why and keeps picking — it never falls back to the map pivot or the dock.
+    /// Esc, the button again or 취소 cancels. Leaving a walk still goes through the button as before. Drags move the
+    /// camera and do not pick.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class WalkStartPicker : MonoBehaviour
     {
-        private const float ClickSlopPixels = 8f;
+        private const float ClickSlopPixels = 8f, ProbeSeconds = 0.2f, SnapNoteMetres = 1.5f;
         private static readonly Color Valid = new Color(.12f, .44f, .88f), Invalid = new Color(.45f, .5f, .55f);
 
         private VisualElement _root, _banner, _cursor;
@@ -20,8 +24,10 @@ namespace ShipyardTwin
         private Label _hint, _cursorNote;
         private OrbitCameraRig _rig;
         private bool _pressValid, _hasGround;
-        private Vector2 _pressAt;
-        private Vector3 _ground;
+        private Vector2 _pressAt, _probedAt;
+        private Vector3 _ground, _pointed;
+        private float _probeUntil;
+        private int _startedFrame = -1;
 
         public bool Picking { get; private set; }
 
@@ -56,7 +62,8 @@ namespace ShipyardTwin
             _banner.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             _cursor.style.display = DisplayStyle.None;
             _walkButton.EnableInClassList("tw-walk-button--on", on);
-            _pressValid = false;
+            _pressValid = _hasGround = false;
+            _probeUntil = 0f;
             if (!on) return;
             var finder = GetComponent<DashboardRouteFinder>();
             if (finder != null && finder.IsOpen) finder.SetOpen(false);   // its map clicks pick route ends
@@ -99,9 +106,22 @@ namespace ShipyardTwin
 
             var mouse = (Vector2)Input.mousePosition;
             var overUi = DashboardShellView.PointerOverUi;
-            _hasGround = !overUi && Ground(mouse, out _ground);
+            if (overUi)
+            {
+                _hasGround = false;
+                _probeUntil = 0f;   // probe again as soon as the pointer leaves the dashboard
+            }
+            else if (Time.unscaledTime >= _probeUntil || (mouse - _probedAt).sqrMagnitude > 4f)
+            {
+                // The start test casts a few capsules per candidate: once per pointer move (or a fifth of a second).
+                _probedAt = mouse;
+                _probeUntil = Time.unscaledTime + ProbeSeconds;
+                _hasGround = Ground(mouse, Rig.WalkHeading, out _ground, out _pointed);
+            }
             PlaceCursor(mouse, overUi);
 
+            // A second finger is a camera gesture, not a pick.
+            if (Input.touchCount > 1) _pressValid = false;
             if (Input.GetMouseButtonDown(0))
             {
                 _pressAt = mouse;
@@ -114,58 +134,70 @@ namespace ShipyardTwin
             PickAt(mouse);
         }
 
-        /// <summary>A click at a screen point (pixels, origin bottom left) while picking.</summary>
+        /// <summary>
+        /// A click at a screen point (pixels, origin bottom left) while picking. Over the dashboard it does nothing; on
+        /// ground without room it explains and keeps picking; otherwise the walk starts there.
+        /// </summary>
         public void PickAt(Vector2 screen)
         {
-            _hasGround = Ground(screen, out _ground);
+            if (!Picking || Rig == null || Rig.IsWalking) return;
+            // Released over a panel or button (the press started on the map): not a map click.
+            if (DashboardShellView.IsScreenPointOverUi(screen)) return;
+            _hasGround = Ground(screen, Rig.WalkHeading, out _ground, out _pointed);
+            _probeUntil = 0f;
             if (!_hasGround)
             {
-                _hint.text = "야드 안의 도로나 바닥을 선택해 주세요 (건물 위·바다·야드 밖 제외)";
+                _hint.text = "걸을 수 있는 야드 바닥을 선택해 주세요 (건물 위·바다·야드 밖·좁은 틈 제외)";
                 return;
             }
 
-            Rig.WalkStart = _ground;
-            if (Rig.SetWalking(true)) SetPicking(false);
-            else _hint.text = "그 위치 근처에서 걸을 공간을 찾지 못했습니다. 다른 곳을 선택해 주세요";
+            if (Rig.TryWalkFrom(_ground))
+            {
+                _startedFrame = Time.frameCount;
+                SetPicking(false);
+            }
+            else
+            {
+                _hasGround = false;
+                _hint.text = "그 위치에서 걸을 공간을 찾지 못했습니다. 다른 곳을 선택해 주세요";
+            }
         }
 
         private void LateUpdate()
         {
-            // A picking click must not open an object's popup (the camera rig selects on click).
-            if (Picking && ObjectDetailView.Active != null && ObjectDetailView.Active.IsOpen) ObjectDetailView.Active.Close();
+            // A picking click must not open an object's popup (the camera rig selects on click), also in the frame the
+            // click started the walk.
+            if ((Picking || _startedFrame == Time.frameCount) && ObjectDetailView.Active != null && ObjectDetailView.Active.IsOpen)
+                ObjectDetailView.Active.Close();
         }
 
-        private static readonly float[] Near = { 0f, 4f, 8f, 13f, 20f };
-
         /// <summary>
-        /// The yard walk surface at the pointer, seen from above like the walk spawn does: the clicked point, or the
-        /// closest walkable ground within 20 m of it (a click on a dock wall, a crane or a small roof). Sea, land
-        /// outside the yard and large buildings do not count.
+        /// Where a walk picked at this screen point starts: the yard point under the pointer
+        /// (<paramref name="pointed"/>), then the walk's own start test around it (<see cref="YardWalking.TryFindStart"/>),
+        /// the same one <see cref="OrbitCameraRig.TryWalkFrom"/> uses. Sea, land outside the yard, roofs of large
+        /// buildings and gaps too narrow for the body do not count.
         /// </summary>
-        private static bool Ground(Vector2 screen, out Vector3 point)
+        private static bool Ground(Vector2 screen, float heading, out Vector3 start, out Vector3 pointed)
         {
-            point = default;
+            start = pointed = default;
             var camera = Camera.main;
             if (camera == null) return false;
             if (!Physics.Raycast(camera.ScreenPointToRay(screen), out var hit, 50000f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return false;
-            foreach (var radius in Near)
-            {
-                var directions = radius == 0f ? 1 : 8;
-                for (var i = 0; i < directions; i++)
-                {
-                    var at = hit.point + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * radius;
-                    var from = new Vector3(at.x, YardLayout.QuayLevel + 155f, at.z);
-                    if (Physics.Raycast(from, Vector3.down, out var down, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-                        down.normal.y >= .72f && down.point.y > YardLayout.SeaLevel + .5f && down.collider.TryGetComponent<YardWalkSurface>(out _))
-                    {
-                        point = down.point;
-                        return true;
-                    }
-                }
-            }
+            pointed = hit.point;
+            return StartFromHit(hit.point, heading, out start);
+        }
 
-            return false;
+        /// <summary>
+        /// The start for a pointer hit: water (the sea occluder or anything at sea level) is never a start, even beside a
+        /// quay — the 20 m search must not carry a click on the water onto the shore (same cutoff as the walk's ground
+        /// test). Otherwise <see cref="YardWalking.TryFindStart"/> around the hit.
+        /// </summary>
+        internal static bool StartFromHit(Vector3 hit, float heading, out Vector3 start)
+        {
+            start = default;
+            if (hit.y <= YardLayout.SeaLevel + .5f) return false;
+            return YardWalking.TryFindStart(hit, heading, out start);
         }
 
         private void PlaceCursor(Vector2 screen, bool overUi)
@@ -176,7 +208,19 @@ namespace ShipyardTwin
                 return;
             }
 
-            var at = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(screen.x, Screen.height - screen.y));
+            // Valid: the marker sits where the walker will stand (snapped to walkable ground near the pointer).
+            var camera = Camera.main;
+            var anchor = screen;
+            var snapped = false;
+            if (_hasGround && camera != null)
+            {
+                var start = camera.WorldToScreenPoint(_ground);
+                if (start.z > 0f) anchor = start;
+                var flat = new Vector2(_ground.x - _pointed.x, _ground.z - _pointed.z);
+                snapped = flat.magnitude > SnapNoteMetres;
+            }
+
+            var at = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(anchor.x, Screen.height - anchor.y));
             _cursor.style.display = DisplayStyle.Flex;
             _cursor.style.translate = new Translate(at.x, at.y);
             var disc = _cursor[0];
@@ -185,7 +229,7 @@ namespace ShipyardTwin
             disc.style.borderTopColor = disc.style.borderBottomColor = disc.style.borderLeftColor = disc.style.borderRightColor = colour;
             disc[0].style.color = colour;
             disc.style.opacity = _hasGround ? 1f : .75f;
-            _cursorNote.text = _hasGround ? "여기서 걷기 시작" : "선택할 수 없는 곳";
+            _cursorNote.text = !_hasGround ? "걸을 수 없는 곳" : snapped ? "가까운 바닥에서 시작" : "여기서 걷기 시작";
             _cursorNote.style.backgroundColor = _hasGround ? Valid : Invalid;
         }
 

@@ -123,6 +123,40 @@ class RunTests(unittest.TestCase):
         self.assertEqual(reply["views"], [])
         self.assertEqual(self.calls, [])
 
+    def test_delay_question_routes_to_the_simulation(self):
+        route = lambda message: server.first_tool(server.Question(message=message))
+        self.assertEqual(route("SN2058-221C1 블록이 7일 늦어지면 진수는?"),
+                         ("erection_delay_impact", {"block": "SN2058-221C1", "days": 7}))
+        self.assertEqual(route("sn2058-221c1 지연되면 어떻게 돼?"), ("erection_delay_impact", {"block": "SN2058-221C1", "days": 5}))
+        self.assertEqual(route("SN2058-221C1 어디 있어?"), ("block_status", {"block": "SN2058-221C1"}))
+
+    def test_delay_impact_reads_the_whatif_route_and_draws_it(self):
+        whatif = {"summary": {"changed_blocks": 2, "moved_blocks": 2, "crane_changed_blocks": 0, "unplaceable_blocks": 0,
+                              "max_shift_days": 3, "total_shift_days": 5, "launch_risks": 1, "dock_overruns": 0},
+                  "hulls": [{"hull": "SN2058", "last_before": "2026-12-09", "last_after": "2026-12-12", "launch_day": "2026-12-11",
+                             "margin_before": 2, "margin_after": -1, "risk": "진수 지연 위험", "launch_risk": True}],
+                  "changes": [{"block": "SN2058-221C1", "baseline_day": "2026-11-26", "day": "2026-11-29", "shift_days": 3,
+                               "crane": "FLEET-GC", "change": "moved", "explanation": "블록 준비가 3일 늦어져 11/29부터 탑재 가능"},
+                              {"block": "SN2058-221C2", "baseline_day": "2026-11-27", "day": "2026-11-29", "shift_days": 2,
+                               "crane": "FLEET-GC", "change": "moved", "explanation": "선행 블록 SN2058-221C1 탑재(11/29) 다음 날부터 가능"}]}
+
+        async def fake_erp(route, params=None):
+            self.calls.append((route, params))
+            return whatif
+        server.erp = fake_erp
+        reply = self.ask("erection_delay_impact", block="sn2058-221c1", days=3)
+        self.assertEqual(self.calls, [("erection_whatif", {"delay": "SN2058-221C1:3"})])
+        blocks = reply["views"][0]["blocks"]
+        self.assertEqual(kinds(blocks), ["kpis", "table", "table", "note"])
+        self.assertEqual(blocks[0]["items"][2], {"label": "진수 위험", "value": "1척", "tone": "bad"})
+        self.assertEqual(blocks[1]["rows"][0]["margin"], "2일 → -1일")
+        self.assertEqual(blocks[2]["rows"][1]["shift"], "+2일")
+        self.assertEqual(reply["sources"][0]["url"], "/whatif#delay=SN2058-221C1%3A3")
+        result = asyncio.run(server.erection_delay_impact(block="SN2058-221C1", days=3))
+        summary = server.delay_summary(result)
+        self.assertIn("최대 지연 3일", summary)
+        self.assertIn("여유 2일 → -1일 (진수 지연 위험)", summary)
+
     def test_only_listed_tools_run(self):
         with self.assertRaises(Exception):
             server.Question(message="x", run={"tool": "erp", "arguments": {}})

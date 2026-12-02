@@ -21,6 +21,7 @@ TITLES = {
     "crane_status": "크레인 작업 현황",
     "twin_replay": "공용 계획 재생",
     "erection_plan": "블록 탑재 계획",
+    "erection_delay_impact": "탑재 지연 시뮬레이션",
 }
 RISK_TONE = {"위험": "bad", "주의": "warn", "정상": "ok", "인도 완료": "info"}
 TABLE_LIMIT = 30
@@ -294,7 +295,40 @@ def replay_view(result, today):
     return blocks
 
 
-PRESENTERS = {"hull_status": hull_view, "erection_plan": erection_view, "yard_occupancy": occupancy_view,
+def delay_view(result, today):
+    """Erection what-if: scenario totals, launch margin per hull, then the moved blocks with the reason."""
+    s = result.get("summary") or {}
+    hulls, changes = result.get("hulls") or [], result.get("changes") or []
+    risky = [h for h in hulls if h.get("launch_risk")]
+    blocks = [{"type": "kpis", "items": [
+        {"label": "다시 배정", "value": f"{s.get('changed_blocks', 0)}블록",
+         "note": f"크레인만 변경 {s.get('crane_changed_blocks', 0)}", "tone": "warn" if s.get("changed_blocks") else "ok"},
+        {"label": "최대 지연", "value": f"+{s.get('max_shift_days', 0)}일", "tone": "warn" if s.get("max_shift_days") else "ok"},
+        {"label": "진수 위험", "value": f"{len(risky)}척", "tone": "bad" if risky else "ok"},
+        {"label": "도크 예약 초과", "value": f"{s.get('dock_overruns', 0)}블록", "tone": "bad" if s.get("dock_overruns") else "ok"},
+    ]}]
+    if hulls:
+        rows = [{**h, "last": f"{text(h.get('last_before'))} → {text(h.get('last_after'))}",
+                 "margin": f"{text(h.get('margin_before'))}일 → {text(h.get('margin_after'))}일" if h.get("launch_day") else "—"}
+                for h in hulls]
+        blocks.append(table("호선별 진수 영향", [("hull", "호선", None), ("last", "마지막 탑재", None), ("launch_day", "진수 예정", None),
+                                           ("margin", "진수 여유", "end"), ("risk", "판정", "center")], rows,
+                            tones=["bad" if h in risky else "warn" if h.get("margin_after") != h.get("margin_before") else "ok"
+                                   for h in hulls]))
+    if changes:
+        rows = [{**c, "shift": "미정" if c.get("change") == "unplaceable" else f"+{c.get('shift_days', 0)}일",
+                 "days": f"{text(c.get('baseline_day'))} → {text(c.get('day'))}"} for c in changes]
+        blocks.append(table("다시 배정된 블록 (큰 지연 순)", [("block", "블록", None), ("days", "기준 → 시나리오", None),
+                                                       ("shift", "변화", "end"), ("explanation", "이유", None)],
+                            rows, result.get("total_changes"),
+                            ["bad" if c.get("change") == "unplaceable" else "warn" for c in changes]))
+    else:
+        blocks.append({"type": "note", "text": "이 지연으로 움직여야 하는 블록이 없습니다. 계획에 여유가 있습니다.", "tone": "ok"})
+    blocks.append({"type": "note", "text": "가정 계산입니다. ERP 계획은 바뀌지 않았습니다.", "tone": "info"})
+    return blocks
+
+
+PRESENTERS = {"erection_delay_impact": delay_view, "hull_status": hull_view, "erection_plan": erection_view, "yard_occupancy": occupancy_view,
               "facility_schedule": facility_view, "crane_status": crane_view, "block_status": block_view,
               "twin_replay": replay_view}
 

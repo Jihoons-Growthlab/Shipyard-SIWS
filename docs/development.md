@@ -92,6 +92,7 @@ git push -u origin integration/monorepo
 | `/control#hull=SN2052&block=SN2052-213C3` | 생산 관제. `&week=YYYY-MM-DD`를 붙이면 그 주를 연다. |
 | `/map#block=<블록>&hull=<호선>` | 조선소 지도. 블록의 마지막 확정 위치(시설 단위)와 계획 적치를 구분해 표시한다. |
 | `/equipment/?asset=<장비>` | 장비 모니터링. 해당 장비를 선택한다. 위치는 계획 모의다. 기존 `/map#equipment&asset=<장비>`도 열린다. |
+| `/equipment/alerts?alert=<번호>` | 설비 이상 알림. 해당 알림의 상세를 연다(번호는 `ALR-000042`의 숫자 42). `portal.py` 연결 전에는 열리지 않는다([작업 기록](handoffs/equipment-alerts.md)). |
 | `/erp/#open=<조회>&q=<검색어>` | ERP에서 그 조회가 있는 첫 화면을 검색어로 연다. 권한이 없으면 열지 않는다. |
 | `/twin/?hull=<호선>&block=<블록>` | 웹 트윈. 해당 호선을 선택하고 그 블록 인양 직전으로 재생 위치를 옮긴다. |
 
@@ -108,6 +109,15 @@ git push -u origin integration/monorepo
 - 이동 규칙: 포털 지도, 수집기, Twin이 같은 규칙을 쓴다([연동 기준](../shared/contracts/README.md)의 레일 주행 크레인).
 
 포털은 `GET /equipment/observations/{crane|heavy|vehicle}`에 로그인 토큰을 받아 최신 관측값을 반환한다. 관측값의 `source=simulation`은 서버 모의 데이터임을 뜻한다.
+
+### 설비 이상 알림
+
+포털 프로세스의 감지기가 같은 버킷을 5초마다 읽어 알림을 만든다. 판정 기준과 NCR 연동은 [연동 기준](../shared/contracts/README.md#설비-이상-알림과-ncr)에 있다.
+
+- 저장: 알림은 `SIWS_ALERTS_DB`(기본 `apps/portal/equipment-alerts.sqlite3`)의 SQLite 파일에 둔다. Git에서 제외된다. 지우면 알림 이력만 사라진다.
+- 정격: 로그인한 사용자가 알림 화면을 열 때 ERP에서 읽는다. 포털을 다시 시작하면 그 전까지 하중 판정을 하지 않는다.
+- 훈련: 관리자가 알림 화면의 **이상 주입 훈련**에서 장비 하나의 모의 값을 10~120초 동안 바꿔 기록한다. 수집 중일 때만 가능하고, 생긴 알림에는 훈련 표시가 붙는다.
+- 테스트: `cd apps/portal && python3 -B -m unittest test_equipment_alerts`. 네트워크·InfluxDB 없이 임시 SQLite ERP로 NCR 등록까지 확인한다.
 
 ## 데이터·추론 서버 분리
 

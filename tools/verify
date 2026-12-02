@@ -39,6 +39,7 @@ for file in files:
     ast.parse(file.read_text(encoding="utf-8-sig"), filename=str(file))
 print(f"Portal Python syntax: {len(files)} files")
 PY
+            (cd apps/portal && python3 -B -m unittest test_equipment_alerts test_hull_models)
             ;;
         twin) tools/dev twin-test ;;
         nginx) ops/nginx/check-preview.sh ;;

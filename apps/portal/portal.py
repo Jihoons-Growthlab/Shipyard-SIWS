@@ -9,6 +9,8 @@ from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import equipment_alerts
+import hull_models
 from equipment_feed import ASSETS, CRANE_ROUTES, EquipmentFeed
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +31,8 @@ WEB_TYPES = {'.html':'text/html; charset=utf-8', '.js':'application/javascript',
              '.data':'application/octet-stream', '.json':'application/json', '.css':'text/css', '.png':'image/png',
              '.ico':'image/x-icon', '.svg':'image/svg+xml', '.jpg':'image/jpeg'}
 UPSTREAM = urlsplit(ERP_URL)
+# Equipment alert centre (apps/portal/equipment_alerts.py): rules over the feed, alerts, NCR drafts, drills.
+ALERTS = equipment_alerts.install(EQUIPMENT_FEED, ERP_URL)
 ASSISTANT_PORT = int(os.getenv('SIWS_ASSISTANT_PORT', '8787'))
 DOWNLOAD = os.getenv('SHIPYARD_UNITY_DOWNLOAD_URL', '')
 if any(url and urlsplit(url).scheme != 'https' for url in (DOWNLOAD,TWIN_URL)):
@@ -43,6 +47,21 @@ class Portal(BaseHTTPRequestHandler):
         self.send_header('Content-Type', content_type if content_type.startswith('image/') else content_type + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def hull_models(self, hull):
+        # Twin block models are illustrative static assets (also shipped in the /twin/ WebGL build): no login.
+        body = hull_models.bundle(hull)
+        if body is None:
+            return self.send(404, {'message':'이 호선의 3D 모델이 없습니다.'})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'private, max-age=600')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
@@ -215,6 +234,8 @@ class Portal(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():
             return self.send(403, {'message':'지정된 로컬 주소에서 접속하세요.'})
+        if equipment_alerts.handle_get(self, ALERTS):
+            return
         if self.path in ('/assistant/health', '/assistant/widget.js'):
             return self.proxy_assistant(self.path)
         if self.path == '/':
@@ -233,12 +254,17 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'apps.json').read_bytes())
         if self.path == '/yard-hero.jpg':
             return self.send(200, (ROOT / 'yard-hero.jpg').read_bytes(), 'image/jpeg')
+        if self.path in ('/cover-erp.jpg', '/cover-hull-progress.jpg',
+                         '/cover-equipment-alerts.jpg', '/cover-work.jpg'):
+            return self.send(200, (ROOT / self.path[1:]).read_bytes(), 'image/jpeg')
         if self.path == '/production-control.jpg':
             return self.send(200, (ROOT / 'production-control.jpg').read_bytes(), 'image/jpeg')
         if self.path == '/equipment-monitoring.jpg':
             return self.send(200, (ROOT / 'equipment-monitoring.jpg').read_bytes(), 'image/jpeg')
         if self.path == '/yard-shuttle.jpg':
             return self.send(200, (ROOT / 'yard-shuttle.jpg').read_bytes(), 'image/jpeg')
+        if self.path == '/whatif.jpg':
+            return self.send(200, (ROOT / 'whatif.jpg').read_bytes(), 'image/jpeg')
         if urlsplit(self.path).path in ('/shuttle', '/shuttle/'):
             return self.send(200, (ROOT / 'shuttle.html').read_bytes(), 'text/html')
         if self.path.startswith('/shuttle/nav/'):
@@ -247,8 +273,19 @@ class Portal(BaseHTTPRequestHandler):
             if name.endswith('.js') and name[:-3].replace('-', '').isalnum() and (ROOT / 'nav' / name).is_file():
                 return self.send(200, (ROOT / 'nav' / name).read_bytes(), 'text/javascript')
             return self.send(404, {'message': '페이지가 없습니다.'})
+        if urlsplit(self.path).path in ('/hull-progress', '/hull-progress/'):
+            return self.send(200, (ROOT / 'hull-progress.html').read_bytes(), 'text/html')
+        if self.path == '/hull-progress/scene.js':
+            return self.send(200, (ROOT / 'hull-progress-scene.js').read_bytes(), 'text/javascript')
+        if urlsplit(self.path).path.startswith(hull_models.ROUTE):
+            return self.hull_models(urlsplit(self.path).path[len(hull_models.ROUTE):])
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
+        if urlsplit(self.path).path in ('/whatif', '/whatif/'):
+            return self.send(200, (ROOT / 'whatif.html').read_bytes(), 'text/html')
+        if urlsplit(self.path).path in ('/work', '/work/'):
+            # Subcontractor field screen: the company's work orders, change acknowledgement and replies.
+            return self.send(200, (ROOT / 'work.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/process-guide', '/process-guide/'):
             return self.send(200, (ROOT / 'process-guide.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/equipment', '/equipment/'):
@@ -295,6 +332,8 @@ class Portal(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host() or self.headers.get('Origin') != f"http://{self.headers.get('Host')}":
             return self.send(403, {'message':'대시보드에서 요청하세요.'})
+        if equipment_alerts.handle_post(self, ALERTS):
+            return
         if self.path in ('/equipment/collection/start', '/equipment/collection/stop'):
             return self.equipment_collection(self.path.endswith('/start'))
         if self.path == '/assistant/chat' or self.path.startswith('/api/'):
@@ -334,8 +373,10 @@ if __name__ == '__main__':
     servers = [ThreadingHTTPServer((host, PORT), Portal) for host in BIND_HOSTS]
     stop_collector = threading.Event()
     collector = threading.Thread(target=EQUIPMENT_FEED.run, args=(stop_collector,), daemon=True)
+    detector = threading.Thread(target=ALERTS.run, args=(stop_collector,), daemon=True)
     try:
         collector.start()
+        detector.start()
         for server in servers:
             print(f'http://{server.server_address[0]}:{server.server_port}', flush=True)
         for server in servers[1:]:

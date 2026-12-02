@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설비 이상 알림 · SIWS</title>
+<link rel="icon" type="image/png" href="/shipyard-icon.png">
+<link rel="stylesheet" href="/design/siws.css">
+<script src="/design/siws-theme.js"></script>
+<style>
+/* Equipment alert centre — docs/design-system/portal.md (설비 이상 알림). Tokens only. */
+*{box-sizing:border-box}
+body{margin:0;background:var(--siws-bg-page);color:var(--siws-text);font:var(--siws-text-sm)/var(--siws-leading) var(--siws-font-sans)}
+main{width:min(100% - 2 * var(--siws-gutter),var(--siws-content-max));margin:var(--siws-space-6) auto var(--siws-space-12)}
+h1{font-size:var(--siws-text-2xl);letter-spacing:-.03em;margin:0;line-height:var(--siws-leading-tight)}
+h2{font-size:var(--siws-text-md);margin:0}
+h3{font-size:var(--siws-text-sm);margin:0}
+p{margin:0}
+.muted{color:var(--siws-text-muted)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--siws-focus);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--siws-space-4);flex-wrap:wrap;margin-bottom:var(--siws-space-5)}
+.page-head p{margin-top:var(--siws-space-1)}
+.head-end{display:flex;align-items:center;gap:var(--siws-space-2);flex-wrap:wrap}
+.live-dot::before{animation:alert-pulse 1.6s var(--siws-ease-in-out) infinite}
+@keyframes alert-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion: reduce){.live-dot::before{animation:none}}
+.siws-badge[data-tone="neutral"]{background:var(--siws-neutral-bg);color:var(--siws-neutral)}
+
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--siws-space-3);margin-bottom:var(--siws-space-4)}
+.stat{display:flex;flex-direction:column;gap:var(--siws-space-1);min-height:104px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.stat:disabled{cursor:default}
+.stat .label{display:flex;align-items:center;gap:var(--siws-space-2);color:var(--siws-text-muted);font-size:var(--siws-text-xs);font-weight:var(--siws-weight-medium)}
+.stat .label svg{width:var(--siws-icon-sm);height:var(--siws-icon-sm)}
+.stat strong{font-size:var(--siws-text-3xl);font-weight:var(--siws-weight-bold);line-height:1.1;font-variant-numeric:tabular-nums}
+.stat small{color:var(--siws-text-muted);font-size:var(--siws-text-xs)}
+.stat[data-tone="danger"] .label{color:var(--siws-danger)}
+.stat[data-tone="warning"] .label{color:var(--siws-warning)}
+.stat[aria-pressed="true"]{border-color:var(--siws-action-border-strong);box-shadow:inset 0 0 0 1px var(--siws-action-border-strong)}
+
+.notices{display:grid;gap:var(--siws-space-2);margin-bottom:var(--siws-space-4)}
+.notice{display:flex;gap:var(--siws-space-3);align-items:flex-start;padding:var(--siws-space-3) var(--siws-space-4);border:1px solid var(--siws-line);border-left:4px solid var(--siws-info-solid);border-radius:var(--siws-radius-md);background:var(--siws-bg-surface)}
+.notice[data-tone="warning"]{border-left-color:var(--siws-warning-solid)}
+.notice[data-tone="danger"]{border-left-color:var(--siws-danger-solid)}
+.notice svg{flex:none;width:var(--siws-icon-md);height:var(--siws-icon-md);margin-top:2px;color:var(--siws-text-muted)}
+.notice a{color:var(--siws-action-current)}
+
+.toolbar{display:flex;align-items:center;gap:var(--siws-space-2) var(--siws-space-4);flex-wrap:wrap;margin-bottom:var(--siws-space-3)}
+.toolbar .siws-filter-bar{display:flex;gap:var(--siws-space-2);flex-wrap:wrap;align-items:center}
+.toolbar .group-label{color:var(--siws-text-muted);font-size:var(--siws-text-xs);margin-right:var(--siws-space-1)}
+.toolbar .siws-search{margin-left:auto;min-width:min(260px,100%)}
+.toolbar .siws-search .siws-input{width:100%}
+
+.siws-table-wrap{max-height:calc(100dvh - var(--siws-header-h) - 120px);min-height:200px}
+.siws-table td{vertical-align:middle}
+.siws-table tbody tr{cursor:pointer}
+.siws-table .asset{display:flex;flex-direction:column;gap:2px;min-width:0}
+.siws-table .asset button{all:unset;cursor:pointer;font-weight:var(--siws-weight-bold);color:var(--siws-text)}
+.siws-table .asset button:focus-visible{outline:3px solid var(--siws-focus);outline-offset:2px;border-radius:var(--siws-radius-xs)}
+.siws-table .asset small{color:var(--siws-text-muted);font-size:var(--siws-text-xs);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.siws-table .summary{max-width:320px;color:var(--siws-text-secondary)}
+.siws-table tr[data-status="resolved"] td{color:var(--siws-text-muted)}
+.siws-table tr[data-status="resolved"] .asset button{color:var(--siws-text-secondary)}
+.handling{display:flex;gap:var(--siws-space-1);flex-wrap:wrap;align-items:center}
+.sev{display:inline-flex;align-items:center;gap:var(--siws-space-1);font-weight:var(--siws-weight-bold);white-space:nowrap}
+.sev svg{width:var(--siws-icon-sm);height:var(--siws-icon-sm)}
+.sev[data-tone="danger"]{color:var(--siws-danger)}
+.sev[data-tone="warning"]{color:var(--siws-warning)}
+.sev[data-tone="neutral"]{color:var(--siws-text-muted)}
+.rule-name{color:var(--siws-text)}
+.ratio{display:block;color:var(--siws-text-muted);font-size:var(--siws-text-xs)}
+.table-foot{display:flex;justify-content:space-between;gap:var(--siws-space-3);flex-wrap:wrap;margin-top:var(--siws-space-2);color:var(--siws-text-muted);font-size:var(--siws-text-xs)}
+
+.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--siws-space-3);margin-top:var(--siws-space-5)}
+details.siws-card summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:var(--siws-space-2);min-height:var(--siws-touch-target);margin:calc(-1 * var(--siws-space-2)) 0}
+details.siws-card summary::-webkit-details-marker{display:none}
+details.siws-card summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--siws-text-muted);border-bottom:2px solid var(--siws-text-muted);transform:rotate(45deg);transition:transform var(--siws-dur-fast) var(--siws-ease-standard)}
+details.siws-card[open] summary::after{transform:rotate(-135deg)}
+.rules{display:grid;gap:var(--siws-space-3);margin:var(--siws-space-3) 0 0;padding:0;list-style:none}
+.rules li{display:grid;gap:2px}
+.rules b{font-size:var(--siws-text-sm)}
+.rules span{color:var(--siws-text-secondary);font-size:var(--siws-text-xs)}
+
+.drill-form{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 88px auto;gap:var(--siws-space-2);align-items:end;margin-top:var(--siws-space-3)}
+.field{display:grid;gap:var(--siws-space-1);min-width:0}
+.field>span{color:var(--siws-text-muted);font-size:var(--siws-text-xs);font-weight:var(--siws-weight-medium)}
+.field .siws-input,.field .siws-select{width:100%}
+.field textarea.siws-input{min-height:168px;padding-top:var(--siws-space-2);resize:vertical;font-family:var(--siws-font-sans);line-height:var(--siws-leading)}
+.drill-list{display:grid;gap:var(--siws-space-2);margin:var(--siws-space-3) 0 0;padding:0;list-style:none}
+.drill-list li{display:flex;align-items:center;justify-content:space-between;gap:var(--siws-space-2);padding:var(--siws-space-2) var(--siws-space-3);border:1px solid var(--siws-line-subtle);border-radius:var(--siws-radius-md);background:var(--siws-sim-bg)}
+.hint{color:var(--siws-text-muted);font-size:var(--siws-text-xs);margin-top:var(--siws-space-2)}
+
+/* Drawer: alert detail */
+.siws-drawer{display:flex;flex-direction:column}
+.siws-drawer:focus{outline:none}   /* focused only to move the reading position; its controls keep their rings */
+.drawer-head{position:sticky;top:0;z-index:var(--siws-z-raised);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--siws-space-2);padding:var(--siws-space-4) var(--siws-space-5);background:var(--siws-bg-surface);border-bottom:1px solid var(--siws-line-subtle)}
+.drawer-head h2{font-size:var(--siws-text-lg)}
+.drawer-head p{margin-top:2px}
+.drawer-body{display:grid;gap:var(--siws-space-5);padding:var(--siws-space-4) var(--siws-space-5) var(--siws-space-8)}
+.badges{display:flex;gap:var(--siws-space-1);flex-wrap:wrap;margin-top:var(--siws-space-2)}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--siws-space-2) var(--siws-space-4);margin:0;font-size:var(--siws-text-sm)}
+.facts dt{color:var(--siws-text-muted)}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.actions{display:flex;gap:var(--siws-space-2);flex-wrap:wrap}
+.actions .siws-btn{text-decoration:none}
+.section-title{display:flex;align-items:baseline;justify-content:space-between;gap:var(--siws-space-2);margin-bottom:var(--siws-space-2)}
+
+/* Trace chart (single series + limit line; crosshair tooltip) */
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:180px;overflow:visible}
+.chart .grid line{stroke:var(--siws-line-subtle);stroke-width:1}
+.chart .axis text{fill:var(--siws-text-muted);font-size:10px;font-variant-numeric:tabular-nums}
+.chart .series{fill:none;stroke:var(--siws-action);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .limit{stroke:var(--siws-danger-solid);stroke-width:1.5;stroke-dasharray:5 4}
+.chart .limit-label{fill:var(--siws-danger);font-size:10px;font-weight:var(--siws-weight-bold)}
+.chart .gap{fill:var(--siws-neutral-bg)}
+.chart .window{fill:var(--siws-warning-bg)}
+.chart .cross{stroke:var(--siws-line-strong);stroke-width:1}
+.chart .dot{fill:var(--siws-action);stroke:var(--siws-bg-surface);stroke-width:2}
+.chart .hit{fill:transparent}
+.trace-skeleton{height:180px}
+.toast-body{flex:1;min-width:0;display:grid;gap:2px}
+.siws-toast .siws-btn{flex:none}
+.chart .siws-tooltip{position:absolute;top:0;transform:translate(-50%,-110%);white-space:nowrap}
+.chart-legend{display:flex;gap:var(--siws-space-3);flex-wrap:wrap;margin-top:var(--siws-space-1);color:var(--siws-text-muted);font-size:var(--siws-text-xs)}
+.chart-legend i{display:inline-block;width:14px;height:8px;margin-right:4px;border-radius:2px;vertical-align:middle}
+.chart-legend .l-window{background:var(--siws-warning-bg)}
+.chart-legend .l-gap{background:var(--siws-neutral-bg)}
+.chart-legend .l-limit{height:0;border-top:2px dashed var(--siws-danger-solid);border-radius:0}
+
+/* NCR draft dialog */
+dialog.siws-modal{width:min(640px,calc(100% - 2 * var(--siws-gutter)));max-height:calc(100dvh - 2 * var(--siws-space-6));padding:0;border:1px solid var(--siws-line);color:var(--siws-text);background:var(--siws-bg-surface);overflow:auto}
+.modal-head,.modal-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--siws-space-2);padding:var(--siws-space-4) var(--siws-space-5)}
+.modal-head{border-bottom:1px solid var(--siws-line-subtle)}
+.modal-foot{border-top:1px solid var(--siws-line-subtle);justify-content:flex-end;position:sticky;bottom:0;background:var(--siws-bg-surface)}
+.modal-body{display:grid;gap:var(--siws-space-3);padding:var(--siws-space-4) var(--siws-space-5)}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--siws-space-3)}
+.form-error{color:var(--siws-danger);font-size:var(--siws-text-sm)}
+.basis{color:var(--siws-text-muted);font-size:var(--siws-text-xs)}
+
+@media (max-width:960px){
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .panels{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  main{margin-top:var(--siws-space-4)}
+  .drill-form,.form-row{grid-template-columns:1fr}
+  .toolbar .siws-search{margin-left:0;width:100%}
+  .siws-table-wrap{max-height:none}
+  .siws-table thead{display:none}
+  .siws-table,.siws-table tbody,.siws-table tr,.siws-table td{display:block;width:100%}
+  .siws-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--siws-space-1) var(--siws-space-3);padding:var(--siws-space-3) var(--siws-space-4);border-bottom:1px solid var(--siws-line-subtle)}
+  .siws-table td{padding:0;border:0}
+  .siws-table td[data-col="status"]{grid-column:2;grid-row:1;text-align:right}
+  .siws-table td[data-col="asset"]{grid-column:1;grid-row:1}
+  .siws-table td[data-col="measure"],.siws-table td[data-col="time"]{grid-column:span 1}
+  .siws-table td[data-col="handling"]{grid-column:1 / -1}
+  .siws-table td[data-col="rule"]{grid-column:1 / -1}
+  .siws-table .num{text-align:left}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="hoon-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".973 0 0 0 .027  0 .639 0 0 .361  0 0 .596 0 .404  0 0 0 1 0"/></filter></svg>
+<header class="siws-header">
+  <a class="hoon-lockup" href="/" aria-label="Hoon Heavy Industries 포털 홈">
+    <span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt="" width="36" height="36"><b>oon</b></span>
+    <span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span>
+  </a>
+  <nav class="siws-nav" aria-label="SIWS 화면 이동">
+    <a href="/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
+    <div class="siws-nav-group">
+      <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-production"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="siws-nav-menu" id="siws-nav-production" role="group" aria-label="생산">
+        <a href="/control">생산 관제</a>
+        <a href="/hull-progress/">호선 진척</a>
+        <a href="/whatif">지연 시뮬레이션</a>
+        <a href="/work">우리 팀 작업</a>
+      </div>
+    </div>
+    <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
+    <div class="siws-nav-group">
+      <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-equipment"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-5"/><path d="M3 21h18"/></svg><span>설비</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="siws-nav-menu" id="siws-nav-equipment" role="group" aria-label="설비">
+        <a href="/equipment/">장비 모니터링</a>
+        <a aria-current="page" href="/equipment/alerts">설비 이상 알림</a>
+      </div>
+    </div>
+    <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
+    <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+  </nav>
+  <div class="siws-session">
+    <a id="sign-in" class="siws-session-action" href="/">로그인</a>
+    <details id="account" hidden>
+      <summary class="siws-session-action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg><span id="viewer"></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></summary>
+      <div class="siws-account-panel">
+        <p id="account-info"></p>
+        <button id="logout" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9"/></svg>로그아웃</button>
+      </div>
+    </details>
+  </div>
+</header>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>설비 이상 알림</h1>
+      <p class="muted">장비 계측(InfluxDB)에서 정격하중 초과, 비정상 선회·속도, 신호 끊김을 감지합니다. 알림에서 ERP 부적합(NCR) 초안을 만듭니다.</p>
+    </div>
+    <div class="head-end">
+      <span id="live" class="siws-badge" data-tone="neutral" role="status">연결 확인 중</span>
+      <a class="siws-btn siws-btn--secondary siws-btn--sm" href="/equipment/">장비 모니터링 <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+
+  <div id="gate" class="siws-empty" hidden></div>
+
+  <div id="content" hidden>
+    <div class="cards" role="group" aria-label="알림 요약 (누르면 목록을 거릅니다)">
+      <button type="button" class="siws-card siws-card--interactive stat" data-tone="danger" data-card="critical" aria-pressed="false">
+        <span class="label"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3zm0 6v5m0 3h.01"/></svg>진행 중 · 위험</span>
+        <strong id="stat-critical">—</strong><small>즉시 현장 확인</small>
+      </button>
+      <button type="button" class="siws-card siws-card--interactive stat" data-tone="warning" data-card="warning" aria-pressed="false">
+        <span class="label"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg>진행 중 · 경고</span>
+        <strong id="stat-warning">—</strong><small>기준 초과 지속 관찰</small>
+      </button>
+      <button type="button" class="siws-card siws-card--interactive stat" data-card="unacked" aria-pressed="false">
+        <span class="label"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>진행 중 · 미확인</span>
+        <strong id="stat-unacked">—</strong><small>담당자 확인 전</small>
+      </button>
+      <button type="button" class="siws-card siws-card--interactive stat" data-card="today" aria-pressed="false">
+        <span class="label"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4"/></svg>오늘 발생 (KST)</span>
+        <strong id="stat-today">—</strong><small id="stat-ncr">NCR 연결 —</small>
+      </button>
+    </div>
+
+    <div id="notices" class="notices" aria-live="polite"></div>
+
+    <div class="toolbar">
+      <div class="siws-filter-bar" role="group" aria-label="상태">
+        <span class="group-label">상태</span>
+        <button type="button" class="siws-chip" data-status="active" aria-pressed="false">진행 중</button>
+        <button type="button" class="siws-chip" data-status="resolved" aria-pressed="false">해소</button>
+        <button type="button" class="siws-chip" data-status="all" aria-pressed="true">전체</button>
+      </div>
+      <div class="siws-filter-bar" role="group" aria-label="이상 유형" id="rule-chips">
+        <span class="group-label">유형</span>
+        <button type="button" class="siws-chip" data-rule="" aria-pressed="true">전체</button>
+      </div>
+      <label class="siws-search">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="siws-visually-hidden">장비·알림 번호 검색</span>
+        <input id="search" class="siws-input" type="search" placeholder="장비 ID·이름, 알림 번호, NCR" autocomplete="off">
+      </label>
+    </div>
+
+    <div class="siws-table-wrap" role="region" aria-label="설비 이상 알림 목록" tabindex="0">
+      <table class="siws-table">
+        <thead><tr>
+          <th scope="col">상태</th><th scope="col">장비</th><th scope="col">이상 유형</th>
+          <th scope="col" class="num">측정 / 기준</th><th scope="col">발생 (KST)</th><th scope="col" class="num">지속 · 반복</th><th scope="col">처리</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="siws-empty" hidden></div>
+    </div>
+    <div class="table-foot"><span id="count"></span><span id="updated"></span></div>
+
+    <div class="panels">
+      <details class="siws-card" id="rules-panel">
+        <summary><h2>감지 기준</h2></summary>
+        <ul class="rules" id="rules"></ul>
+        <p class="hint">기준을 연속 2개 표본 넘으면 알림을 엽니다. 마지막 초과 뒤 15초 동안 정상이면 해소하고, 같은 크레인 작업 배정에서 다시 넘으면 같은 알림의 반복 횟수로 셉니다.</p>
+      </details>
+      <details class="siws-card" id="drill-panel" hidden>
+        <summary><h2>이상 주입 훈련 <span class="siws-badge" data-tone="sim">관리자</span></h2></summary>
+        <p class="hint">수집 중인 모의 계측의 한 장비 값을 잠시 바꿔 기록합니다. 감지·알림·NCR 초안 흐름을 확인하는 용도이며, 이때 생긴 알림에는 <b>훈련</b> 표시가 붙습니다.</p>
+        <form class="drill-form" id="drill-form">
+          <label class="field"><span>장비</span><select id="drill-asset" class="siws-select" required></select></label>
+          <label class="field"><span>항목</span><select id="drill-rule" class="siws-select" required></select></label>
+          <label class="field"><span>시간(초)</span><input id="drill-seconds" class="siws-input num" type="number" inputmode="numeric" required></label>
+          <button class="siws-btn" type="submit" id="drill-start">시작</button>
+        </form>
+        <p id="drill-error" class="form-error" role="alert" hidden></p>
+        <ul class="drill-list" id="drill-list"></ul>
+      </details>
+    </div>
+  </div>
+</main>
+
+<aside class="siws-drawer" id="drawer" data-open="false" aria-labelledby="drawer-title" aria-hidden="true" tabindex="-1">
+  <div class="drawer-head">
+    <div>
+      <p class="muted num" id="drawer-number"></p>
+      <h2 id="drawer-title"></h2>
+      <div class="badges" id="drawer-badges"></div>
+    </div>
+    <button type="button" class="siws-btn siws-btn--ghost siws-btn--icon" id="drawer-close" aria-label="상세 닫기"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <p id="drawer-summary"></p>
+    <div class="actions" id="drawer-actions"></div>
+    <section aria-labelledby="trace-title">
+      <div class="section-title"><h3 id="trace-title">최근 10분 계측</h3><span class="muted" id="trace-note"></span></div>
+      <div class="chart" id="trace"></div>
+      <div class="chart-legend" id="trace-legend"></div>
+    </section>
+    <section aria-labelledby="facts-title">
+      <h3 id="facts-title" class="section-title">감지 근거</h3>
+      <dl class="facts" id="drawer-facts"></dl>
+    </section>
+  </div>
+</aside>
+
+<dialog class="siws-modal" id="ncr-dialog" aria-labelledby="ncr-title">
+  <form id="ncr-form" method="dialog" novalidate>
+    <div class="modal-head">
+      <div><h2 id="ncr-title">NCR 초안</h2><p class="muted" id="ncr-sub"></p></div>
+      <button type="button" class="siws-btn siws-btn--ghost siws-btn--icon" id="ncr-close" aria-label="닫기"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label class="field"><span>호선 (필수)</span><select id="ncr-hull" class="siws-select" required></select></label>
+        <label class="field"><span>블록 (선택)</span><select id="ncr-block" class="siws-select"></select></label>
+      </div>
+      <p class="basis" id="ncr-hull-basis"></p>
+      <label class="field"><span>부적합 내용 (필수, 1000자 이내)</span><textarea id="ncr-description" class="siws-input" maxlength="1000" required></textarea></label>
+      <p class="basis num" id="ncr-count"></p>
+      <label class="field"><span>원인 (선택)</span><input id="ncr-cause" class="siws-input" maxlength="1000" placeholder="현장 확인 후 입력합니다. 비워 두면 미확인으로 남습니다."></label>
+      <div class="form-row">
+        <label class="field"><span>처리 방안</span><select id="ncr-disposition" class="siws-select" required></select></label>
+        <label class="field"><span>발행일</span><input id="ncr-day" class="siws-input num" type="date" required></label>
+      </div>
+      <p class="form-error" id="ncr-error" role="alert" hidden></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="siws-btn siws-btn--ghost" id="ncr-cancel">취소</button>
+      <button type="submit" class="siws-btn" id="ncr-submit">ERP에 NCR 등록</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="siws-toast-region" id="toasts" aria-live="polite"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const token = (() => { try { return sessionStorage.getItem('shipyard-token') || ''; } catch { return ''; } })();
+const AUTH = token ? {Authorization: 'Bearer ' + token} : {};
+const POLL_MS = 5000;
+const RULE_ICONS = {
+  overload: 'M12 3v4m-5 0h10l-2 4H9L7 7zm2 4v10m6-10v10M6 21h12',
+  slew: 'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5',
+  speed: 'M4 16a8 8 0 1 1 16 0M12 16l4-5M8 20h8',
+  signal: 'M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18'
+};
+const SEV = {critical: {tone: 'danger', text: '위험', icon: 'M12 3 2 20h20L12 3zm0 6v5m0 3h.01'},
+             warning: {tone: 'warning', text: '경고', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v6m0 4h.01'}};
+const state = {data: null, me: null, status: 'all', rule: '', card: '', q: '', selected: null, seen: null, failures: 0};
+
+function node(tag, text, className) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null && text !== '') e.textContent = text;
+  if (className) e.className = className;
+  return e;
+}
+function icon(path, size) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+  if (size) { svg.setAttribute('width', size); svg.setAttribute('height', size); }
+  const p = document.createElementNS(svg.namespaceURI, 'path'); p.setAttribute('d', path); svg.append(p);
+  return svg;
+}
+function badge(text, tone) { const b = node('span', text, 'siws-badge'); b.dataset.tone = tone; return b; }
+// KST as MM-DD HH:MM:SS (fixed width, sortable by eye).
+const kstParts = iso => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString();
+const when = iso => iso ? kstParts(iso).slice(5, 10) + ' ' + kstParts(iso).slice(11, 19) : '—';
+const clock = iso => iso ? kstParts(iso).slice(11, 19) : '—';
+function duration(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + '초';
+  if (s < 3600) return Math.floor(s / 60) + '분 ' + (s % 60) + '초';
+  return Math.floor(s / 3600) + '시간 ' + Math.floor(s % 3600 / 60) + '분';
+}
+function num(v, unit) {
+  if (v === null || v === undefined) return '—';
+  const n = Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
+  return n.toLocaleString('ko-KR') + (unit ? ' ' + unit : '');
+}
+const ruleLabel = rule => (state.data?.rules || []).find(r => r.rule === rule)?.label || rule;
+const assetName = a => a.asset_id === 'FEED' ? '장비 계측 피드 전체' : (state.data?.names?.[a.asset_id] || a.asset_id);
+
+async function request(path, options = {}) {
+  const response = await fetch(path, {...options, headers: {...AUTH, ...(options.body ? {'Content-Type': 'application/json'} : {}), ...(options.headers || {})}});
+  let body = null;
+  try { body = await response.json(); } catch { body = null; }
+  if (!response.ok) throw Object.assign(new Error(body?.error || body?.message || ('요청 실패 (' + response.status + ')')), {status: response.status, body});
+  return body;
+}
+
+function toast(title, text, tone = 'info', persist = false) {
+  const t = node('div', '', 'siws-toast'); t.dataset.tone = tone; t.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
+  const body = node('div', '', 'toast-body'); body.append(node('strong', title)); if (text) body.append(node('p', text, 'muted'));
+  t.append(body);
+  const close = node('button', '닫기', 'siws-btn siws-btn--ghost siws-btn--sm'); close.type = 'button'; close.onclick = () => t.remove();
+  t.append(close);
+  $('toasts').append(t);
+  if (!persist) setTimeout(() => t.remove(), 6000);
+}
+
+// ------------------------------------------------------------------ session
+
+async function session() {
+  if (!token) return null;
+  try { return await request('/api/me'); } catch (error) { return error.status === 401 ? null : undefined; }
+}
+function showSession(user) {
+  if (!user) return;
+  $('viewer').textContent = user.name || user.id;
+  $('account-info').textContent = [user.id, user.group_id].filter(Boolean).join(' · ');
+  $('sign-in').hidden = true; $('account').hidden = false;
+}
+$('logout').onclick = async () => {
+  try { await fetch('/api/logout', {method: 'POST', headers: {...AUTH, 'Content-Type': 'application/json'}, body: '{}'}); } catch {}
+  try { sessionStorage.removeItem('shipyard-token'); } catch {}
+  location.href = '/';
+};
+document.addEventListener('click', e => { const m = $('account'); if (m.open && !m.contains(e.target)) m.open = false; });
+
+function gate(title, text, action) {
+  const g = $('gate'); g.replaceChildren(node('strong', title), node('p', text));
+  if (action) { const a = node('a', action[0], 'siws-btn'); a.href = action[1]; g.append(a); }
+  g.hidden = false; $('content').hidden = true;
+}
+
+// ------------------------------------------------------------------ data
+
+async function load() {
+  try {
+    const data = await request('/equipment/alerts/data?status=all&limit=500');
+    state.failures = 0;
+    const first = !state.data;
+    state.data = data;
+    $('gate').hidden = true; $('content').hidden = false;
+    announce(data, first);
+    render();
+    if (first) {
+      const wanted = Number(new URLSearchParams(location.search).get('alert'));
+      if (wanted) openAlert(wanted);
+    } else if (state.selected) {
+      const alert = data.alerts.find(a => a.id === state.selected);
+      if (alert) renderDrawer(alert, false);
+    }
+  } catch (error) {
+    if (error.status === 401) return gate('로그인이 필요합니다', '포털에서 SIWS 계정으로 로그인한 뒤 다시 여세요.', ['포털에서 로그인', '/']);
+    if (error.status === 404) return gate('알림 센터가 아직 연결되지 않았습니다', '포털 서버에 알림 경로가 등록되어 있는지 확인하세요 (docs/handoffs/equipment-alerts.md).');
+    state.failures++;
+    setLive('error', error.message);
+    if (!state.data) gate('알림을 불러오지 못했습니다', error.message + ' 잠시 후 자동으로 다시 시도합니다.');
+  }
+}
+
+function announce(data, first) {
+  const active = data.alerts.filter(a => a.status === 'active');
+  const ids = new Set(active.map(a => a.id));
+  if (!first && state.seen) {
+    for (const a of active) {
+      if (!state.seen.has(a.id)) {
+        toast((a.severity === 'critical' ? '위험 · ' : '경고 · ') + a.label, a.summary + (a.drill ? ' (훈련)' : ''), SEV[a.severity].tone, a.severity === 'critical');
+      }
+    }
+  }
+  state.seen = ids;
+}
+
+function setLive(kind, text) {
+  const live = $('live');
+  const tones = {live: 'success', paused: 'neutral', error: 'danger', idle: 'warning'};
+  live.dataset.tone = tones[kind];
+  live.textContent = text;
+  live.classList.toggle('live-dot', kind === 'live');   // the badge's own dot pulses while watching
+}
+
+function render() {
+  const d = state.data;
+  const det = d.detector;
+  if (det.last_error) setLive('error', '감지 중단 · ' + det.last_error);
+  else if (!det.running) setLive('idle', '감지기 정지');
+  else if (!det.collecting && !det.feed_live) setLive('paused', '수집 중지 · 감시 대기');
+  else setLive('live', '감시 중 · ' + det.interval_s + '초 주기 · ' + det.assets + '대');
+
+  const s = d.summary;
+  $('stat-critical').textContent = s.critical; $('stat-warning').textContent = s.warning;
+  $('stat-unacked').textContent = s.unacked; $('stat-today').textContent = s.today;
+  $('stat-ncr').textContent = 'NCR 연결 ' + s.ncr_today + '건';
+  for (const card of document.querySelectorAll('[data-card]')) card.setAttribute('aria-pressed', String(state.card === card.dataset.card));
+
+  renderNotices(d);
+  renderRuleChips(d.rules);
+  renderRows();
+  renderRules(d.rules);
+  renderDrills(d.drills);
+  $('updated').textContent = '갱신 ' + clock(d.now) + ' KST';
+}
+
+function notice(tone, iconPath, title, text, link) {
+  const n = node('div', '', 'notice'); n.dataset.tone = tone;
+  const body = node('div'); body.append(node('strong', title));
+  if (text) body.append(node('p', text, 'muted'));
+  if (link) { const a = node('a', link[0]); a.href = link[1]; body.append(a); }
+  n.append(icon(iconPath), body);
+  return n;
+}
+function renderNotices(d) {
+  const out = [];
+  const det = d.detector;
+  if (det.last_error) out.push(notice('danger', SEV.critical.icon, '계측을 읽지 못해 감지가 멈췄습니다', det.last_error + ' 연결이 돌아오면 자동으로 이어서 감지합니다.'));
+  else if (!det.collecting && !det.feed_live) out.push(notice('info', 'M10 9v6m4-6v6M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', '장비 계측 수집이 중지되어 있습니다',
+    '수집을 시작하면 새 계측부터 감지합니다. 수집 중지는 신호 끊김으로 보지 않습니다.', ['장비 모니터링에서 수집 관리 ↗', '/equipment/']));
+  const ref = d.reference;
+  if (!ref.loaded_at) out.push(notice('warning', 'M12 8v4m0 4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'ERP 장비 정격을 아직 읽지 못했습니다', '정격하중 초과는 ERP 정격하중표·장비 정격을 읽은 뒤 판정합니다.'));
+  else {
+    const parts = [];
+    if (ref.missing_routes.length) parts.push('읽지 못한 ERP 항목(권한 또는 아직 조회 전): ' + ref.missing_routes.join(', ') + '.');
+    if (ref.unrated_assets.length) parts.push('정격이 ERP에 없어 하중 판정에서 뺀 장비 ' + ref.unrated_assets.length + '대: ' + ref.unrated_assets.slice(0, 8).join(', ') + (ref.unrated_assets.length > 8 ? ' 외' : '') + '.');
+    if (parts.length) out.push(notice('info', 'M12 16v-4m0-4h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', '하중 판정 범위', parts.join(' ') + ' 속도·선회·신호 끊김은 그대로 감지합니다.'));
+  }
+  $('notices').replaceChildren(...out);
+}
+
+function renderRuleChips(rules) {
+  const bar = $('rule-chips');
+  if (bar.querySelectorAll('[data-rule]').length === 1) {
+    for (const r of rules) {
+      const chip = node('button', '', 'siws-chip'); chip.type = 'button'; chip.dataset.rule = r.rule;
+      chip.append(icon(RULE_ICONS[r.rule], 14), document.createTextNode(' ' + r.label));
+      bar.append(chip);
+    }
+  }
+  for (const chip of bar.querySelectorAll('[data-rule]')) chip.setAttribute('aria-pressed', String(chip.dataset.rule === state.rule));
+  for (const chip of document.querySelectorAll('[data-status]')) chip.setAttribute('aria-pressed', String(chip.dataset.status === state.status));
+}
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  const today = new Date(state.data.now); const start = new Date(today.getTime() + 9 * 3600e3); start.setUTCHours(0, 0, 0, 0);
+  const todayStart = start.getTime() - 9 * 3600e3;
+  return state.data.alerts.filter(a =>
+    (state.status === 'all' || a.status === state.status) &&
+    (!state.rule || a.rule === state.rule) &&
+    (state.card !== 'critical' || (a.status === 'active' && a.severity === 'critical')) &&
+    (state.card !== 'warning' || (a.status === 'active' && a.severity === 'warning')) &&
+    (state.card !== 'unacked' || (a.status === 'active' && !a.ack_at)) &&
+    (state.card !== 'today' || new Date(a.opened_at).getTime() >= todayStart) &&
+    (!q || [a.asset_id, assetName(a), a.number, a.ncr_id || '', a.summary].some(v => String(v).toLowerCase().includes(q))));
+}
+
+function statusCell(a) {
+  const td = node('td'); td.dataset.col = 'status';
+  if (a.status === 'active') {
+    const s = SEV[a.severity]; const span = node('span', '', 'sev'); span.dataset.tone = s.tone;
+    span.append(icon(s.icon), document.createTextNode(s.text)); td.append(span);
+  } else {
+    const span = node('span', '', 'sev'); span.dataset.tone = 'neutral';
+    span.append(icon('M5 12l4 4 10-10'), document.createTextNode('해소')); td.append(span);
+  }
+  return td;
+}
+
+function renderRows() {
+  const list = filtered();
+  const body = $('rows');
+  const rows = list.map(a => {
+    const tr = node('tr'); tr.dataset.id = a.id; tr.dataset.status = a.status;
+    tr.setAttribute('aria-selected', String(state.selected === a.id));
+    tr.onclick = e => { if (!e.target.closest('a,button:not(.open)')) openAlert(a.id); };
+    const asset = node('td'); asset.dataset.col = 'asset';
+    const wrap = node('div', '', 'asset');
+    const open = node('button', assetName(a), 'open'); open.type = 'button'; open.setAttribute('aria-label', a.number + ' ' + assetName(a) + ' 상세 열기');
+    wrap.append(open, node('small', a.asset_id === 'FEED' ? a.number : a.asset_id + ' · ' + a.number));
+    asset.append(wrap);
+    const rule = node('td'); rule.dataset.col = 'rule';
+    const label = node('span', '', 'sev rule-name');
+    label.append(icon(RULE_ICONS[a.rule]), document.createTextNode(a.label)); rule.append(label);
+    const summary = node('div', a.summary, 'summary muted'); rule.append(summary);
+    const measure = node('td', '', 'num'); measure.dataset.col = 'measure';
+    measure.append(node('span', num(a.peak, a.unit) + (a.limit !== null ? ' / ' + num(a.limit, a.unit) : '')));
+    if (a.limit && a.rule !== 'signal') measure.append(node('span', '최대 ' + Math.round(a.peak / a.limit * 100) + '%', 'ratio'));
+    else if (a.rule === 'signal') measure.append(node('span', '최장 끊김', 'ratio'));
+    const time = node('td', '', 'num'); time.dataset.col = 'time';
+    time.append(node('span', when(a.opened_at)));
+    if (a.resolved_at) time.append(node('span', '해소 ' + clock(a.resolved_at), 'ratio'));
+    const dur = node('td', '', 'num'); dur.dataset.col = 'duration';
+    dur.append(node('span', duration(a.duration_s)));
+    if (a.occurrences > 1) dur.append(node('span', '반복 ' + a.occurrences + '회', 'ratio'));
+    const handling = node('td'); handling.dataset.col = 'handling';
+    const h = node('div', '', 'handling');
+    if (a.drill) h.append(badge('훈련', 'sim'));
+    h.append(a.ack_at ? badge('확인 ' + (a.ack_name || ''), 'success') : badge('미확인', a.status === 'active' ? 'warning' : 'neutral'));
+    if (a.ncr_id) { const link = node('a', a.ncr_id, 'siws-badge'); link.dataset.tone = 'info'; link.href = erpNcr(a.ncr_id); link.title = 'ERP에서 NCR 열기'; h.append(link); }
+    handling.append(h);
+    tr.append(statusCell(a), asset, rule, measure, time, dur, handling);
+    return tr;
+  });
+  body.replaceChildren(...rows);
+  const empty = $('empty');
+  if (!list.length) {
+    const anyActive = state.data.alerts.some(a => a.status === 'active');
+    empty.replaceChildren(node('strong', state.data.alerts.length ? '조건에 맞는 알림이 없습니다' : '아직 감지된 이상이 없습니다'),
+      node('p', state.data.alerts.length ? '필터나 검색어를 바꿔 보세요.' : (anyActive ? '' : '계측이 들어오는 동안 기준을 넘으면 여기에 나타납니다.')));
+    empty.hidden = false;
+  } else empty.hidden = true;
+  $('count').textContent = list.length + '건 표시 · 전체 ' + state.data.summary.total + '건';
+}
+
+function renderRules(rules) {
+  const ul = $('rules');
+  if (ul.children.length) return;
+  ul.replaceChildren(...rules.map(r => { const li = node('li'); li.append(node('b', r.label), node('span', r.basis)); return li; }));
+}
+
+// ------------------------------------------------------------------ drills (admin)
+
+function renderDrills(drills) {
+  const panel = $('drill-panel');
+  panel.hidden = !drills.can_manage;
+  if (!drills.can_manage) return;
+  const assetSelect = $('drill-asset');
+  const current = assetSelect.value;
+  if (assetSelect.dataset.sig !== drills.assets.map(a => a.asset_id + a.rules.join()).join('|')) {
+    assetSelect.dataset.sig = drills.assets.map(a => a.asset_id + a.rules.join()).join('|');
+    assetSelect.replaceChildren(...drills.assets.map(a => { const o = node('option', a.name === a.asset_id ? a.asset_id : a.asset_id + ' · ' + a.name); o.value = a.asset_id; return o; }));
+    if (!drills.assets.length) { const o = node('option', '최근 계측이 있는 장비가 없습니다'); o.value = ''; assetSelect.append(o); }
+    if (current) assetSelect.value = current;
+    fillDrillRules();
+  }
+  const seconds = $('drill-seconds');
+  if (!seconds.value) { seconds.value = drills.seconds.default; seconds.min = drills.seconds.min; seconds.max = drills.seconds.max; }
+  $('drill-start').disabled = !drills.assets.length || !state.data.detector.collecting;
+  $('drill-list').replaceChildren(...drills.active.map(d => {
+    const li = node('li');
+    const text = node('span'); text.append(badge('훈련 중', 'sim'), document.createTextNode(' ' + d.asset_id + ' · ' + d.label + ' · ' + clock(d.ends_at) + '까지'));
+    const stop = node('button', '중지', 'siws-btn siws-btn--secondary siws-btn--sm'); stop.type = 'button';
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try { await request('/equipment/alerts/drills/stop', {method: 'POST', body: JSON.stringify({id: d.id})}); toast('훈련 중지', d.asset_id + ' ' + d.label, 'info'); load(); }
+      catch (error) { toast('훈련을 멈추지 못했습니다', error.message, 'danger', true); stop.disabled = false; }
+    };
+    li.append(text, stop);
+    return li;
+  }));
+}
+function fillDrillRules() {
+  const asset = (state.data?.drills.assets || []).find(a => a.asset_id === $('drill-asset').value);
+  const select = $('drill-rule'); const current = select.value;
+  select.replaceChildren(...(asset?.rules || []).map(r => { const o = node('option', ruleLabel(r)); o.value = r; return o; }));
+  if (current && asset?.rules.includes(current)) select.value = current;
+}
+$('drill-asset').onchange = fillDrillRules;
+$('drill-form').onsubmit = async e => {
+  e.preventDefault();
+  const err = $('drill-error'); err.hidden = true;
+  const button = $('drill-start'); button.disabled = true;
+  try {
+    await request('/equipment/alerts/drills', {method: 'POST', body: JSON.stringify({asset_id: $('drill-asset').value, rule: $('drill-rule').value, seconds: Number($('drill-seconds').value)})});
+    toast('이상 주입 훈련 시작', $('drill-asset').value + ' · ' + ruleLabel($('drill-rule').value) + ' · 몇 초 안에 알림이 열립니다.', 'info');
+    load();
+  } catch (error) { err.textContent = error.message; err.hidden = false; }
+  finally { button.disabled = false; }
+};
+
+// ------------------------------------------------------------------ drawer
+
+const erpNcr = id => '/erp/#' + new URLSearchParams({open: 'ncrs', q: id});
+let lastFocus = null;
+function openAlert(id) {
+  const alert = state.data?.alerts.find(a => a.id === id);
+  if (!alert) { toast('알림을 찾을 수 없습니다', '목록에서 다시 고르세요.', 'warning'); return; }
+  lastFocus = document.activeElement;
+  state.selected = id;
+  history.replaceState(null, '', '?alert=' + id);
+  for (const tr of $('rows').children) tr.setAttribute('aria-selected', String(Number(tr.dataset.id) === id));
+  renderDrawer(alert, true);
+  const drawer = $('drawer'); drawer.dataset.open = 'true'; drawer.setAttribute('aria-hidden', 'false');
+  drawer.focus({preventScroll: true});
+}
+function closeDrawer() {
+  const drawer = $('drawer'); drawer.dataset.open = 'false'; drawer.setAttribute('aria-hidden', 'true');
+  state.selected = null; history.replaceState(null, '', location.pathname);
+  for (const tr of $('rows').children) tr.setAttribute('aria-selected', 'false');
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+$('drawer-close').onclick = closeDrawer;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('drawer').dataset.open === 'true' && !$('ncr-dialog').open) closeDrawer();
+});
+
+function renderDrawer(a, fresh) {
+  $('drawer-number').textContent = a.number + ' · ' + (a.status === 'active' ? '진행 중' : '해소');
+  $('drawer-title').textContent = assetName(a) + ' · ' + a.label;
+  const badges = [];
+  badges.push(a.status === 'active' ? badge(SEV[a.severity].text, SEV[a.severity].tone) : badge('해소', 'neutral'));
+  if (a.drill) badges.push(badge('훈련', 'sim'));
+  if ((a.detail.source || 'simulation') === 'simulation') badges.push(badge('모의 계측', 'sim'));
+  if (a.ack_at) badges.push(badge('확인 ' + (a.ack_name || ''), 'success'));
+  if (a.ncr_id) badges.push(badge(a.ncr_id, 'info'));
+  $('drawer-badges').replaceChildren(...badges);
+  $('drawer-summary').textContent = a.summary;
+
+  const actions = [];
+  if (!a.ack_at) {
+    const ack = node('button', '확인', 'siws-btn siws-btn--secondary'); ack.type = 'button';
+    ack.onclick = async () => {
+      ack.disabled = true;
+      try { await request('/equipment/alerts/' + a.id + '/ack', {method: 'POST', body: '{}'}); toast('확인했습니다', a.number, 'success'); await load(); }
+      catch (error) { toast('확인하지 못했습니다', error.message, 'danger', true); ack.disabled = false; }
+    };
+    actions.push(ack);
+  }
+  if (a.ncr_id) {
+    const link = node('a', a.ncr_id + ' ERP에서 열기 ↗', 'siws-btn siws-btn--secondary'); link.href = erpNcr(a.ncr_id); actions.push(link);
+  } else {
+    const ncr = node('button', 'NCR 초안 만들기', 'siws-btn'); ncr.type = 'button';
+    ncr.disabled = !state.data.can_write_ncr;
+    if (!state.data.can_write_ncr) ncr.title = 'ERP 부적합(NCR) 등록 권한이 필요합니다.';
+    ncr.onclick = () => openNcr(a);
+    actions.push(ncr);
+  }
+  if (a.asset_id !== 'FEED') {
+    const map = node('a', '장비 모니터링에서 보기 ↗', 'siws-btn siws-btn--ghost'); map.href = '/equipment/?asset=' + encodeURIComponent(a.asset_id); actions.push(map);
+  }
+  $('drawer-actions').replaceChildren(...actions);
+  if (!state.data.can_write_ncr && !a.ncr_id) $('drawer-actions').append(node('p', 'NCR 초안은 ERP 부적합(NCR) 등록 권한이 있는 계정에서 만듭니다.', 'hint'));
+
+  const facts = [];
+  const add = (k, v) => { if (v !== null && v !== undefined && v !== '') facts.push(node('dt', k), node('dd', v)); };
+  add('장비', a.asset_id === 'FEED' ? '장비 계측 피드 전체' : assetName(a) + ' (' + a.asset_id + ', ' + ({crane: '크레인', heavy: '중장비', vehicle: '차량'}[a.kind] || a.kind) + ')');
+  add('발생', when(a.opened_at) + ' KST');
+  add(a.status === 'active' ? '마지막 위반' : '해소', when(a.status === 'active' ? a.last_at : a.resolved_at) + ' KST');
+  add('지속', duration(a.duration_s) + (a.occurrences > 1 ? ' · 같은 작업에서 ' + a.occurrences + '회 반복' : ''));
+  if (a.rule === 'signal') add('최장 끊김', num(a.peak, a.unit) + ' (기준 ' + num(a.limit, a.unit) + ')');
+  else add('최대 측정', num(a.peak, a.unit) + (a.limit ? ' (기준 ' + num(a.limit, a.unit) + ', ' + Math.round(a.peak / a.limit * 100) + '%)' : ''));
+  add('기준 근거', a.detail.rated_basis || a.detail.limit_basis || (state.data.rules.find(r => r.rule === a.rule) || {}).basis);
+  if (a.detail.radius_m) add('작업 반경', num(a.detail.radius_m, 'm'));
+  if (a.detail.turn_deg !== undefined) add('선회 변화', num(a.detail.turn_deg, '°') + ' / ' + num(a.detail.interval_s, '초'));
+  if (a.detail.maintenance) add('비고', 'ERP 크레인 정비 배정 시간 중의 움직임');
+  add('감지 시 상태', a.detail.state);
+  if (a.detail.last_sample_at) add('마지막 표본', when(a.detail.last_sample_at) + ' KST');
+  if (a.detail.recovered_at) add('복구 표본', when(a.detail.recovered_at) + ' KST');
+  const w = a.detail.work;
+  if (w) add('ERP 작업', w.id + ' · ' + (w.hull || '-') + ' · ' + (w.crane_work || '-') + (w.block ? ' · ' + w.block : '') + (w.lift_t !== null && w.lift_t !== undefined ? ' · 계획 ' + num(w.lift_t, 't') : ''));
+  else if (a.asset_id !== 'FEED') add('ERP 작업', '감지 시각에 크레인 배정 없음');
+  add('출처', (a.detail.source ? 'source=' + a.detail.source : '피드') + (a.drill ? ' · 이상 주입 훈련 중' : ''));
+  if (a.ack_at) add('확인', (a.ack_name || a.ack_by) + ' · ' + when(a.ack_at));
+  if (a.ncr_id) add('NCR', a.ncr_id + ' · ' + when(a.ncr_at));
+  $('drawer-facts').replaceChildren(...facts);
+  if (fresh) loadTrace(a);
+}
+
+// ------------------------------------------------------------------ trace chart
+
+const METRIC = {overload: ['load', '하중', 't'], speed: ['speed', '속도', 'km/h'], slew: ['slew_rate', '선회 속도', '°/s'], signal: ['speed', '속도 (표본 유무)', 'km/h']};
+let traceRequest = 0;
+async function loadTrace(a) {
+  const box = $('trace'), note = $('trace-note'), legend = $('trace-legend');
+  legend.replaceChildren();
+  if (a.asset_id === 'FEED') { box.replaceChildren(node('p', '피드 전체 알림은 장비별 추이가 없습니다.', 'muted')); note.textContent = ''; return; }
+  const id = ++traceRequest;
+  box.replaceChildren(node('div', '', 'siws-skeleton trace-skeleton'));
+  try {
+    const data = await request('/equipment/history/' + encodeURIComponent(a.asset_id));
+    if (id !== traceRequest) return;
+    drawTrace(a, data.observations || []);
+  } catch (error) {
+    if (id !== traceRequest) return;
+    box.replaceChildren(node('p', '계측 이력을 불러오지 못했습니다. ' + error.message, 'muted')); note.textContent = '';
+  }
+}
+function drawTrace(a, rows) {
+  const box = $('trace'), note = $('trace-note'), legend = $('trace-legend');
+  const [field, label, unit] = METRIC[a.rule];
+  const pts = [];
+  let prev = null;
+  for (const r of rows) {
+    const t = new Date(r.observed_at).getTime();
+    let v = r[field];
+    if (field === 'slew_rate') {
+      v = null;
+      if (prev && r.slew !== null && prev.slew !== null) {
+        const dt = (t - prev.t) / 1000;
+        if (dt > 0 && dt <= 5) v = Math.abs(((r.slew - prev.slew + 540) % 360) - 180) / dt;
+      }
+    }
+    prev = {t, slew: r.slew};
+    if (v !== null && v !== undefined) pts.push({t, v});
+  }
+  note.textContent = label + ' · ' + unit;
+  if (pts.length < 2) { box.replaceChildren(node('p', '최근 10분 계측이 없습니다. 수집이 멈췄거나 신호가 끊긴 상태입니다.', 'muted')); return; }
+  const W = 400, H = 180, L = 36, R = 8, T = 12, B = 22;
+  const t1 = Date.now(), t0 = t1 - 600e3;
+  const limit = a.rule === 'signal' ? null : a.limit;
+  let vmax = Math.max(...pts.map(p => p.v), limit || 0) * 1.15 || 1;
+  const step = niceStep(vmax / 4); vmax = Math.ceil(vmax / step) * step;
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = v => T + (1 - v / vmax) * (H - T - B);
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'img');
+  const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
+  // Alert window and lost-signal gaps behind the line.
+  const open = new Date(a.opened_at).getTime(), end = new Date(a.resolved_at || a.last_at).getTime();
+  if (end >= t0) el('rect', {class: 'window', x: x(Math.max(open, t0)), y: T, width: Math.max(2, x(Math.min(end, t1)) - x(Math.max(open, t0))), height: H - T - B});
+  const gaps = [];
+  for (let i = 1; i < pts.length; i++) if (pts[i].t - pts[i - 1].t > 10e3) gaps.push([pts[i - 1].t, pts[i].t]);
+  if (t1 - pts[pts.length - 1].t > 10e3) gaps.push([pts[pts.length - 1].t, t1]);
+  for (const [g0, g1] of gaps) el('rect', {class: 'gap', x: x(g0), y: T, width: Math.max(1, x(g1) - x(g0)), height: H - T - B});
+  const grid = el('g', {class: 'grid'}), axis = el('g', {class: 'axis'});
+  for (let v = 0; v <= vmax + 1e-9; v += step) {
+    el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v)}, grid);
+    el('text', {x: L - 6, y: y(v) + 3, 'text-anchor': 'end'}, axis).textContent = num(v);
+  }
+  for (let m = 0; m <= 10; m += 5) {
+    const t = t0 + m * 60e3;
+    el('text', {x: x(t), y: H - 6, 'text-anchor': m === 0 ? 'start' : m === 10 ? 'end' : 'middle'}, axis).textContent = m === 10 ? '지금' : '-' + (10 - m) + '분';
+  }
+  if (limit) {
+    el('line', {class: 'limit', x1: L, x2: W - R, y1: y(limit), y2: y(limit)});
+    el('text', {class: 'limit-label', x: W - R, y: y(limit) - 4, 'text-anchor': 'end'}).textContent = '기준 ' + num(limit, unit);
+  }
+  let d = '';
+  pts.forEach((p, i) => { d += (i && p.t - pts[i - 1].t <= 10e3 ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p.v).toFixed(1); });
+  el('path', {class: 'series', d, 'vector-effect': 'non-scaling-stroke'});
+  const peak = pts.reduce((m, p) => p.v > m.v ? p : m, pts[0]);
+  svg.setAttribute('aria-label', `${label} 최근 10분, 최대 ${num(peak.v, unit)}${limit ? ', 기준 ' + num(limit, unit) : ''}, 표본 ${pts.length}개${gaps.length ? ', 끊김 ' + gaps.length + '구간' : ''}`);
+  const cross = el('line', {class: 'cross', y1: T, y2: H - B, visibility: 'hidden'});
+  const dot = el('circle', {class: 'dot', r: 4, visibility: 'hidden'});
+  const hit = el('rect', {class: 'hit', x: L, y: 0, width: W - L - R, height: H});
+  const tip = node('div', '', 'siws-tooltip'); tip.hidden = true;
+  const move = clientX => {
+    const box = svg.getBoundingClientRect();
+    const tx = t0 + ((clientX - box.left) / box.width * W - L) / (W - L - R) * (t1 - t0);
+    let best = pts[0]; for (const p of pts) if (Math.abs(p.t - tx) < Math.abs(best.t - tx)) best = p;
+    cross.setAttribute('x1', x(best.t)); cross.setAttribute('x2', x(best.t)); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x(best.t)); dot.setAttribute('cy', y(best.v)); dot.setAttribute('visibility', 'visible');
+    tip.textContent = clock(new Date(best.t).toISOString()) + ' · ' + num(best.v, unit) + (limit ? ' (' + Math.round(best.v / limit * 100) + '%)' : '');
+    tip.style.left = (x(best.t) / W * box.width) + 'px'; tip.style.top = (y(best.v) / H * box.height) + 'px';
+    tip.hidden = false;
+  };
+  hit.addEventListener('pointermove', e => move(e.clientX));
+  hit.addEventListener('pointerdown', e => move(e.clientX));
+  hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
+  box.replaceChildren(svg, tip);
+  const items = [];
+  const item = (cls, text) => { const s = node('span'); s.append(node('i', '', cls), document.createTextNode(text)); items.push(s); };
+  if (limit) item('l-limit', '기준');
+  if (end >= t0) item('l-window', '알림 구간');
+  if (gaps.length) item('l-gap', '신호 끊김(10초 이상 표본 없음)');
+  if (open < t0) items.push(node('span', '알림 발생이 10분보다 앞서 일부만 보입니다.'));
+  legend.replaceChildren(...items);
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const n = raw / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+}
+
+// ------------------------------------------------------------------ NCR draft
+
+let ncrAlert = null, hullsCache = null, blocksCache = null;
+async function erpRows(route) {
+  if (!(state.me?.routes || []).includes(route)) return null;
+  try { return await request('/api/' + route); } catch { return null; }
+}
+async function openNcr(a) {
+  const dialog = $('ncr-dialog');
+  ncrAlert = a;
+  $('ncr-error').hidden = true;
+  $('ncr-sub').textContent = a.number + ' · ' + assetName(a) + ' · ' + a.label + (a.drill ? ' (훈련 알림)' : '');
+  $('ncr-submit').disabled = true; $('ncr-submit').textContent = '초안 준비 중…';
+  dialog.showModal();
+  try {
+    const [draft, hulls, blocks] = await Promise.all([
+      request('/equipment/alerts/' + a.id + '/ncr-draft'),
+      hullsCache || erpRows('hulls').then(r => (hullsCache = r)),
+      blocksCache || erpRows('blocks').then(r => (blocksCache = r))]);
+    const d = draft.draft;
+    const hullSelect = $('ncr-hull');
+    const hullList = (hulls || []).map(h => h.id);
+    if (d.hull && !hullList.includes(d.hull)) hullList.unshift(d.hull);
+    hullSelect.replaceChildren(node('option', '호선을 고르세요'), ...hullList.map(id => { const o = node('option', id + ((hulls || []).find(h => h.id === id)?.name ? ' · ' + hulls.find(h => h.id === id).name : '')); o.value = id; return o; }));
+    hullSelect.firstChild.value = '';
+    hullSelect.value = d.hull || '';
+    $('ncr-hull-basis').textContent = '호선·블록 근거: ' + d.hull_basis;
+    fillBlocks(d.block);
+    $('ncr-description').value = d.description;
+    $('ncr-cause').value = d.cause;
+    $('ncr-disposition').replaceChildren(...d.dispositions.map(v => { const o = node('option', v + (v === d.disposition ? ' (제안)' : '')); o.value = v; return o; }));
+    $('ncr-disposition').value = d.disposition;
+    $('ncr-day').value = d.raised_day; $('ncr-day').max = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    countDescription();
+    $('ncr-submit').disabled = !draft.can_write_ncr;
+    $('ncr-submit').textContent = 'ERP에 NCR 등록';
+    (d.hull ? $('ncr-description') : hullSelect).focus();
+  } catch (error) {
+    $('ncr-error').textContent = '초안을 만들지 못했습니다. ' + error.message; $('ncr-error').hidden = false;
+    $('ncr-submit').textContent = 'ERP에 NCR 등록';
+  }
+}
+function fillBlocks(selected) {
+  const hull = $('ncr-hull').value;
+  const list = (blocksCache || []).filter(b => b.hull === hull).map(b => b.id).sort();
+  if (selected && !list.includes(selected)) list.unshift(selected);
+  const select = $('ncr-block');
+  select.replaceChildren(node('option', hull ? '지정 안 함' : '호선을 먼저 고르세요'), ...list.map(id => { const o = node('option', id); o.value = id; return o; }));
+  select.firstChild.value = '';
+  select.value = selected && list.includes(selected) ? selected : '';
+  select.disabled = !hull;
+}
+function countDescription() { $('ncr-count').textContent = $('ncr-description').value.length + ' / 1000자'; }
+$('ncr-hull').onchange = () => fillBlocks('');
+$('ncr-description').oninput = countDescription;
+const closeNcr = () => $('ncr-dialog').close();
+$('ncr-close').onclick = closeNcr; $('ncr-cancel').onclick = closeNcr;
+$('ncr-dialog').addEventListener('click', e => { if (e.target === $('ncr-dialog')) closeNcr(); });
+$('ncr-form').onsubmit = async e => {
+  e.preventDefault();
+  const err = $('ncr-error'); err.hidden = true;
+  const body = {hull: $('ncr-hull').value, block: $('ncr-block').value, description: $('ncr-description').value.trim(),
+                cause: $('ncr-cause').value.trim(), disposition: $('ncr-disposition').value, raised_day: $('ncr-day').value};
+  const missing = [];
+  if (!body.hull) missing.push('호선'); if (!body.description) missing.push('부적합 내용'); if (!body.raised_day) missing.push('발행일');
+  $('ncr-hull').setAttribute('aria-invalid', String(!body.hull));
+  $('ncr-description').setAttribute('aria-invalid', String(!body.description));
+  if (missing.length) { err.textContent = missing.join(', ') + '을(를) 입력하세요.'; err.hidden = false; return; }
+  const submit = $('ncr-submit'); submit.disabled = true;
+  submit.replaceChildren(node('span', '', 'siws-spinner'), document.createTextNode(' 등록 중'));
+  try {
+    const result = await request('/equipment/alerts/' + ncrAlert.id + '/ncr', {method: 'POST', body: JSON.stringify(body)});
+    closeNcr();
+    toast('NCR을 등록했습니다', result.ncr + ' · ' + ncrAlert.number + '에 연결', 'success');
+    await load();
+  } catch (error) {
+    err.textContent = error.message; err.hidden = false;
+    if (error.status === 409 && error.body?.ncr) { closeNcr(); await load(); }
+  } finally {
+    submit.disabled = false; submit.textContent = 'ERP에 NCR 등록';
+  }
+};
+
+// ------------------------------------------------------------------ filters and boot
+
+for (const chip of document.querySelectorAll('[data-status]')) chip.onclick = () => { state.status = chip.dataset.status; state.card = ''; render(); };
+$('rule-chips').addEventListener('click', e => { const chip = e.target.closest('[data-rule]'); if (chip) { state.rule = chip.dataset.rule; render(); } });
+for (const card of document.querySelectorAll('[data-card]')) card.onclick = () => {
+  state.card = state.card === card.dataset.card ? '' : card.dataset.card;
+  if (state.card) state.status = state.card === 'today' ? 'all' : 'active';
+  render();
+};
+$('search').oninput = e => { state.q = e.target.value; renderRows(); };
+
+let timer = null;
+function schedule() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden) await load(); schedule(); }, POLL_MS * Math.min(6, 1 + state.failures)); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.data) load(); });
+
+(async () => {
+  const me = await session();
+  if (me === null) { gate('로그인이 필요합니다', '포털에서 SIWS 계정으로 로그인한 뒤 다시 여세요.', ['포털에서 로그인', '/']); setLive('idle', '로그인 필요'); return; }
+  state.me = me || null;
+  showSession(me);
+  await load();
+  schedule();
+})();
+</script>
+</body>
+</html>

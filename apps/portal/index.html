@@ -65,8 +65,8 @@ article:not(.monitor) .actions{margin-top:auto}
 #apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px}
 .app-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;overflow:hidden;padding:0;color:var(--ink);background:var(--siws-bg-surface);border:1px solid var(--line);border-radius:13px;box-shadow:0 3px 10px #12244209;min-width:0;font:inherit;text-decoration:none}
 .app-card[href]:hover,button.app-card:hover{filter:none;border-color:var(--siws-action-border-strong);box-shadow:0 7px 18px #183b5020;transform:translateY(-2px)}
-.app-cover{display:block;width:100%;height:146px;object-fit:cover;object-position:50% 46%;background:#17334c}
-.app-card:nth-child(2) .app-cover{object-position:50% 50%}
+.app-media{display:block;aspect-ratio:16/9;overflow:hidden;background:var(--siws-bg-muted)}
+.app-cover{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 .app-content{padding:14px 16px}
 .app-heading{display:flex;align-items:center;gap:8px}
 .small-symbol{display:grid;place-items:center;width:23px;height:23px;border-radius:5px;background:var(--siws-action-selected);color:var(--siws-action-ink);font-size:15px}
@@ -287,6 +287,16 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
 .app-card:is(a,button):not(:disabled):hover .app-cover{transform:scale(1.025)}
 .metric strong{font-variant-numeric:tabular-nums}
 #login-status{border-radius:var(--siws-radius-sm)}
+/* Subcontractor home: the crew's three questions first (portal.md · 우리 팀 작업). */
+#team-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--siws-space-2)}
+#team-metrics a{display:grid;justify-items:start;gap:0;min-height:var(--siws-touch-target);padding:var(--siws-space-2) var(--siws-space-3);border:1px solid var(--siws-line);border-radius:var(--siws-radius-md);background:var(--siws-bg-subtle);color:var(--siws-text-secondary);font-size:var(--siws-text-xs);font-weight:var(--siws-weight-bold)}
+#team-metrics a strong{font-size:var(--siws-text-2xl);line-height:1.25;color:var(--siws-text);font-variant-numeric:tabular-nums}
+#team-metrics a[data-tone=warning] strong{color:var(--siws-warning)}#team-metrics a[data-tone=danger] strong{color:var(--siws-danger)}
+#team-next{list-style:none;margin:var(--siws-space-3) 0 0;padding:0;display:grid;gap:var(--siws-space-1)}
+#team-next a{display:grid;justify-items:start;gap:0;min-height:var(--siws-touch-target);padding:var(--siws-space-2) var(--siws-space-3);border:1px solid var(--siws-line-subtle);border-radius:var(--siws-radius-sm);background:var(--siws-bg-surface);color:var(--siws-text);font-weight:var(--siws-weight-medium);font-size:var(--siws-text-sm);text-align:left}
+#team-next a span{color:var(--siws-text-secondary);font-size:var(--siws-text-xs)}
+#apps-note{margin-top:var(--siws-space-2);font-size:var(--siws-text-xs)}
+@media(max-width:420px){#team-metrics a{padding:var(--siws-space-2)}#team-metrics a strong{font-size:var(--siws-text-xl)}}
 </style>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <filter id="hoon-teal" color-interpolation-filters="sRGB">
@@ -309,11 +319,25 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
 </div>
 <nav class="siws-nav" aria-label="SIWS 화면 이동">
   <a aria-current="page" href="/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
-  <a href="/control"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산 관제</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-production"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-production" role="group" aria-label="생산">
+      <a href="/control">생산 관제</a>
+      <a href="/hull-progress/">호선 진척</a>
+      <a href="/whatif">지연 시뮬레이션</a>
+      <a href="/work">우리 팀 작업</a>
+    </div>
+  </div>
   <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
-  <a href="/equipment/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6 11h3l2-3 2 6 2-3h3"/></svg><span>장비 모니터링</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-equipment"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-5"/><path d="M3 21h18"/></svg><span>설비</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-equipment" role="group" aria-label="설비">
+      <a href="/equipment/">장비 모니터링</a>
+      <a href="/equipment/alerts">설비 이상 알림</a>
+    </div>
+  </div>
   <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
-  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
 </nav>
 </header>
 <main>
@@ -350,8 +374,15 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
   </section>
   <div id="home" hidden>
   <div class="operations-main">
-  <h1 class="workspace-title">조선소 모니터링</h1>
+  <h1 class="workspace-title" id="home-title">조선소 모니터링</h1>
   <div class="grid">
+    <article class="monitor" id="team" hidden aria-labelledby="team-title">
+      <div class="monitor-head"><div><h2 id="team-title">우리 팀 작업</h2>
+      <p id="team-status" role="status">배정 작업 조회 중</p></div>
+      <a class="secondary" href="/work">전체 작업 열기 <span aria-hidden="true">↗</span></a></div>
+      <div id="team-metrics"></div>
+      <ul id="team-next" aria-label="먼저 볼 작업"></ul>
+    </article>
     <article class="monitor" id="monitoring">
       <div class="monitor-head"><div><h2>조선소 모니터링</h2>
       <p id="monitor-status" role="status">현황 조회 중</p></div>
@@ -361,6 +392,7 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
     <section class="apps-section" aria-labelledby="apps-title">
       <h2 id="apps-title">업무 시스템</h2>
       <div id="apps"></div>
+      <p id="apps-note" class="muted" hidden></p>
       <p id="status" role="status"></p>
       <a id="download" class="install-link" hidden>Unity 설치 파일 다운로드</a>
     </section>
@@ -387,6 +419,7 @@ password.addEventListener('keyup', event => {
 password.addEventListener('blur', () => { el('caps-warning').hidden = true; });
 const status = el('status');
 let token = sessionStorage.getItem('shipyard-token') || '';
+let user = null;
 
 async function request(path, body) {
   const headers = token ? {Authorization:'Bearer '+token} : {};
@@ -398,6 +431,7 @@ async function request(path, body) {
 }
 function signedOut(message = '') {
   token = '';
+  user = null;
   sessionStorage.removeItem('shipyard-token');
   el('home').hidden = true;
   el('portal-account').open = false;
@@ -406,12 +440,17 @@ function signedOut(message = '') {
   el('login-status').textContent = message;
 }
 async function enter() {
-  const user = await request('/api/me');
+  user = await request('/api/me');
   el('viewer').textContent = user.name || user.id;
   el('portal-account-info').textContent = user.id + ' · ' + user.group_id;
   el('signin').hidden = true;
   el('home').hidden = false;
   el('header-account').hidden = false;
+  // A subcontractor account lands on its crew's work: today, changes to acknowledge, replies to send.
+  el('team').hidden = !user.contractor;
+  el('monitoring').hidden = !!user.contractor;
+  el('home-title').textContent = user.contractor ? '협력사 작업' : '조선소 모니터링';
+  if (user.contractor) return team();
   const metrics = el('metrics');
   metrics.replaceChildren();
   const available = [['hulls','등록 호선',rows=>rows.length],['blocks','등록 블록',rows=>rows.length],
@@ -432,6 +471,36 @@ async function enter() {
   }
   el('monitor-status').textContent = !available.length ? '이 계정에 허용된 현황 항목이 없습니다.'
     : outcomes.some(item=>item.status==='rejected') ? '일부 현황을 가져오지 못했습니다.' : '조회 권한이 있는 생산 현황';
+}
+async function team() {
+  const links = [['today', '오늘', ''], ['changes', '변경 확인 필요', 'warning'], ['reports', '실적 보고 대기', 'danger']];
+  try {
+    const work = await request('/api/my_work');
+    el('team-status').textContent = `${work.contractor.name || work.contractor.id} · 배정 작업 ${work.counts.total}건 · 진행 중 ${work.counts.open}건`;
+    el('team-metrics').replaceChildren(...links.map(([view, label, tone]) => {
+      const a = document.createElement('a');
+      a.href = '/work#' + new URLSearchParams({view});
+      if (work.counts[view] && tone) a.dataset.tone = tone;
+      const number = document.createElement('strong');
+      number.textContent = work.counts[view];
+      a.append(number, label);
+      return a;
+    }));
+    const next = work.items.filter(item => item.needs_ack || item.today || item.needs_report).slice(0, 3);
+    el('team-next').replaceChildren(...next.map(item => {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = '/work#' + new URLSearchParams({view: item.needs_ack ? 'changes' : item.today ? 'today' : 'reports'});
+      const what = document.createElement('span');
+      what.textContent = [item.needs_ack ? '변경 확인 필요' : item.needs_report ? '실적 보고 대기' : '오늘',
+        item.location_name || item.location || '위치 미등록', (item.cadence === '주간' ? item.day.slice(5) + ' 주' : item.day.slice(5)) + (item.start_time ? ' ' + item.start_time + ' 시작' : '')].join(' · ');
+      a.append(`${item.block || item.hull} · ${item.stage}`, what);
+      li.append(a);
+      return li;
+    }));
+  } catch (error) {
+    el('team-status').textContent = error.message;
+  }
 }
 login.addEventListener('submit', async event => {
   event.preventDefault();
@@ -480,10 +549,15 @@ function addApp({title, description, icon, image, url, run, unavailable}) {
   if (url) card.href = url;
   if (run) { card.type = 'button'; card.onclick = () => run(card); }
   if (unavailable) card.setAttribute('aria-disabled','true');
+  const media = document.createElement('span');
+  media.className = 'app-media';
   const picture = document.createElement('img');
   picture.classList.add('app-cover');
   picture.src = image || '/yard-hero.jpg';
   picture.alt = '';
+  picture.loading = 'lazy';
+  picture.decoding = 'async';
+  media.append(picture);
   const content = document.createElement('div');
   content.className = 'app-content';
   const heading = document.createElement('div');
@@ -505,7 +579,7 @@ function addApp({title, description, icon, image, url, run, unavailable}) {
   const detail = document.createElement('p');
   detail.textContent = description;
   content.append(heading,detail);
-  card.append(picture,content);
+  card.append(media,content);
   el('apps').append(card);
 }
 async function launchTwin(card) {
@@ -515,16 +589,36 @@ async function launchTwin(card) {
   catch(error) { status.textContent = error.message; }
   finally { card.disabled = false; }
 }
+// Cards only for screens this account can use: a screen opened without its read rights shows only a reason.
+const routes = () => new Set(user?.routes || []);
+const allowed = (...needed) => !user || needed.every(route => routes().has(route));
 async function configure() {
   el('apps').replaceChildren();
-  addApp({title:'생산관리 ERP',description:'호선 일정 · 작업지시 · 구매·재고 · 품질',icon:'▤',
-    image:'/yard-hero.jpg',url:'/erp/'});
-  addApp({title:'생산 관제',description:'호선별 주간 탑재 · 의장과 자재 · 도크와 안벽 계획·실적',icon:'▦',
+  const company = !!user?.contractor;
+  const hidden = [];
+  const offer = (show, app) => show ? addApp(app) : hidden.push(app.title);
+  offer(allowed('my_work') && company, {title:'우리 팀 작업',description:'오늘 작업 · 변경 확인 · 완료·공수와 지연 사유 회신',icon:'✓',
+    image:'/cover-work.jpg',url:'/work'});
+  offer(!user || Object.values(user.menus || {}).some(m => m.read || m.write) || user.group_id === 'ADMIN',
+    {title:'생산관리 ERP',description:company ? '배정받은 작업지시 · 공수 실적 (자사 범위)' : '호선 일정 · 작업지시 · 구매·재고 · 품질',icon:'▤',
+    image:'/cover-erp.jpg',url:'/erp/'});
+  offer(!company && allowed('hulls'), {title:'생산 관제',description:'오늘 조치할 건 · 호선별 주간 탑재 · 의장과 자재 · 도크와 안벽 계획·실적',icon:'▦',
     image:'/production-control.jpg',url:'/control'});
-  addApp({title:'야드 셔틀',description:'버스 노선 · 정류장 · 배차간격과 다음 출발',icon:'↔',
+  offer(!company && allowed('erection_schedule', 'crane_assignments'), {title:'탑재 지연 시뮬레이션',
+    description:'블록 지연 · 크레인 정지 · 태풍 작업 중지가 탑재와 진수 일정에 주는 영향',icon:'⧗',
+    image:'/whatif.jpg',url:'/whatif'});
+  offer(!company && allowed('hull_progress', 'erection_plans', 'erection_records'), {title:'호선 진척 대시보드',
+    description:'계획·실적 공수 · 탑재 진척률 · 지연 블록',icon:'▥',
+    image:'/cover-hull-progress.jpg',url:'/hull-progress/'});
+  offer(allowed('shuttle_network'), {title:'야드 셔틀',description:'버스 노선 · 정류장 · 배차간격과 다음 출발',icon:'↔',
     image:'/yard-shuttle.jpg',url:'/shuttle/'});
-  addApp({title:'장비 모니터링',description:'조선소 지도 · 크레인 · 중장비 · 차량 위치와 수신 로그',
+  offer(!company, {title:'장비 모니터링',description:'조선소 지도 · 크레인 · 중장비 · 차량 위치와 수신 로그',
     icon:'◈', image:'/equipment-monitoring.jpg', url:'/equipment/'});
+  offer(!company, {title:'설비 이상 알림',description:'정격하중 초과 · 비정상 선회·속도 · 신호 끊김 · NCR 초안',
+    icon:'⚠', image:'/cover-equipment-alerts.jpg', url:'/equipment/alerts'});
+  el('apps-note').hidden = !user || !hidden.length;
+  el('apps-note').textContent = `이 계정의 권한으로 쓸 수 없는 화면 ${hidden.length}개(${hidden.join(', ')})는 표시하지 않았습니다.`;
+  if (company) return;
   const results = await Promise.allSettled([request('/config'), request('/apps.json')]);
   const config = results[0].status === 'fulfilled' ? results[0].value : {};
   const twin = safeLink(config.twin) || safeLink(config.web);

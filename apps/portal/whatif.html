@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>탑재 지연 시뮬레이션 · SIWS</title>
+<link rel="icon" type="image/png" href="/shipyard-icon.png">
+<link rel="stylesheet" href="/design/siws.css">
+<script src="/design/siws-theme.js"></script>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--siws-text);--muted:var(--siws-text-muted);--line:var(--siws-line);--bg:var(--siws-bg-page);--panel:var(--siws-bg-surface)}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--siws-text-sm)/var(--siws-leading) var(--siws-font-sans)}
+#viewer{color:var(--muted);font-size:var(--siws-text-xs)}
+main{width:min(100% - 2 * var(--siws-gutter),1320px);margin:var(--siws-space-5) auto var(--siws-space-10)}
+h1{font-size:var(--siws-text-2xl);letter-spacing:-.03em;margin:0}
+h2{font-size:var(--siws-text-md);margin:0}
+h3{font-size:var(--siws-text-sm);margin:0}
+p{margin:0}
+.muted{color:var(--muted)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--siws-focus);outline-offset:2px}
+.title-row{display:flex;align-items:center;gap:var(--siws-space-3);flex-wrap:wrap}
+.lede{margin-top:var(--siws-space-1);color:var(--siws-text-secondary);max-width:760px}
+.workspace{display:grid;grid-template-columns:360px minmax(0,1fr);gap:var(--siws-space-4);align-items:start;margin-top:var(--siws-space-5)}
+.panel{background:var(--siws-bg-surface);border:1px solid var(--line);border-radius:var(--siws-radius-lg);padding:var(--siws-space-4);min-width:0}
+.panel + .panel,.result-body > .panel,.split,.roots + .panel{margin-top:var(--siws-space-4)}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--siws-space-2);flex-wrap:wrap;margin-bottom:var(--siws-space-3)}
+.panel-head .muted{font-size:var(--siws-text-xs)}
+#builder{position:sticky;top:calc(var(--siws-header-h) + var(--siws-space-4))}
+.field{display:grid;gap:var(--siws-space-1);margin-bottom:var(--siws-space-3)}
+.field > span{font-size:var(--siws-text-xs);font-weight:var(--siws-weight-bold);color:var(--siws-text-secondary)}
+.field small{color:var(--muted);font-size:var(--siws-text-xs)}
+.siws-select,.siws-input{width:100%;min-width:0;max-width:100%}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:var(--siws-space-2)}
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--siws-space-1);padding:3px;background:var(--siws-bg-subtle);border:1px solid var(--line);border-radius:var(--siws-radius-md);margin-bottom:var(--siws-space-3)}
+.kinds button{min-height:36px;border:0;border-radius:var(--siws-radius-sm);background:transparent;color:var(--siws-text-secondary);font:inherit;font-weight:var(--siws-weight-bold);cursor:pointer}
+.kinds button[aria-selected=true]{background:var(--siws-bg-surface);color:var(--siws-action-current);box-shadow:var(--siws-shadow-xs)}
+.kind-help{font-size:var(--siws-text-xs);color:var(--siws-text-secondary);margin:0 0 var(--siws-space-3);padding:var(--siws-space-2) var(--siws-space-3);background:var(--siws-bg-subtle);border-radius:var(--siws-radius-sm)}
+.quick{display:flex;gap:var(--siws-space-1);flex-wrap:wrap;margin-top:var(--siws-space-1)}
+.items{list-style:none;margin:0 0 var(--siws-space-3);padding:0;display:grid;gap:var(--siws-space-2)}
+.items li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--siws-space-2);align-items:center;padding:var(--siws-space-2) var(--siws-space-2) var(--siws-space-2) var(--siws-space-3);border:1px solid var(--siws-line);border-left:4px solid var(--siws-sim-solid);border-radius:var(--siws-radius-sm);background:var(--siws-sim-bg)}
+.items li .kind{font-size:var(--siws-text-xs);font-weight:var(--siws-weight-heavy);color:var(--siws-sim)}
+.items li .text{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.items .empty-item{border-style:dashed;border-left-width:1px;background:transparent;color:var(--muted);grid-template-columns:1fr;font-size:var(--siws-text-xs)}
+.check{display:flex;gap:var(--siws-space-2);align-items:flex-start;margin:0 0 var(--siws-space-3);font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.check input{margin-top:3px;width:16px;height:16px;accent-color:var(--siws-action)}
+.actions{display:flex;gap:var(--siws-space-2);flex-wrap:wrap}
+.actions .siws-btn:first-child{flex:1}
+details.basis{margin-top:var(--siws-space-4);font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+details.basis summary{cursor:pointer;font-weight:var(--siws-weight-bold);color:var(--siws-text)}
+details.basis ul,details.basis dl{margin:var(--siws-space-2) 0 0;padding-left:18px;display:grid;gap:var(--siws-space-1)}
+details.basis dl{padding:0;grid-template-columns:auto minmax(0,1fr);gap:var(--siws-space-1) var(--siws-space-3)}
+details.basis dt{font-weight:var(--siws-weight-bold);color:var(--siws-text)}details.basis dd{margin:0}
+.status-line{min-height:20px;margin:var(--siws-space-2) 0 0;font-size:var(--siws-text-xs);color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--siws-space-3)}
+.card{padding:var(--siws-space-3) var(--siws-space-4);border:1px solid var(--line);border-radius:var(--siws-radius-lg);background:var(--siws-bg-surface);min-height:96px}
+.card .label{font-size:var(--siws-text-xs);color:var(--muted);font-weight:var(--siws-weight-bold)}
+.card b{display:block;font-size:var(--siws-text-2xl);line-height:1.25;font-variant-numeric:tabular-nums}
+.card .hint{font-size:var(--siws-text-xs);color:var(--muted)}
+.card[data-tone=danger] b{color:var(--siws-danger)}.card[data-tone=warning] b{color:var(--siws-warning)}.card[data-tone=success] b{color:var(--siws-success)}
+.roots{margin:var(--siws-space-3) 0 0;font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.siws-table-wrap{max-height:none}
+.siws-table td{vertical-align:top}
+.siws-table .mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.arrow{color:var(--muted);padding:0 4px}
+.delta{font-weight:var(--siws-weight-heavy);font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta.up{color:var(--siws-danger)}.delta.down{color:var(--siws-success)}.delta.zero{color:var(--muted)}
+.siws-badge[data-tone=neutral]{background:var(--siws-neutral-bg);color:var(--siws-neutral)}
+.timeline{position:relative;border:1px solid var(--line);border-radius:var(--siws-radius-md);overflow:hidden}
+.tl-scroll{max-height:460px;overflow:auto;overscroll-behavior:contain}
+.tl-row{display:grid;grid-template-columns:150px minmax(0,1fr);min-height:34px;border-bottom:1px solid var(--siws-line-subtle)}
+.tl-row:last-child{border-bottom:0}
+.tl-row.axis{position:sticky;top:0;z-index:2;background:var(--siws-bg-subtle);min-height:30px;border-bottom:1px solid var(--line)}
+.tl-label{display:flex;align-items:center;padding:0 var(--siws-space-3);font-size:var(--siws-text-xs);font-weight:var(--siws-weight-bold);font-variant-numeric:tabular-nums;border:0;border-right:1px solid var(--siws-line-subtle);background:var(--siws-bg-surface);color:var(--ink);text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-row[aria-selected=true] .tl-label{background:var(--siws-action-selected);box-shadow:inset 3px 0 var(--siws-action)}
+.tl-row.axis .tl-label{background:var(--siws-bg-subtle);cursor:default;color:var(--muted)}
+.tl-track{position:relative}
+.tl-tick{position:absolute;top:0;bottom:0;border-left:1px dashed var(--siws-line-subtle)}
+.tl-tick span{position:absolute;top:7px;left:4px;font-size:var(--siws-text-2xs);color:var(--muted);white-space:nowrap}
+.tl-today{position:absolute;top:0;bottom:0;border-left:2px solid var(--siws-action)}
+.tl-launch{position:absolute;top:0;bottom:0;border-left:2px solid var(--siws-danger-solid)}
+.tl-launch span{position:absolute;top:7px;right:4px;font-size:var(--siws-text-2xs);font-weight:var(--siws-weight-bold);color:var(--siws-danger);white-space:nowrap}
+.tl-span{position:absolute;top:50%;height:2px;margin-top:-1px;background:var(--siws-sim-solid);opacity:.55}
+.tl-dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:var(--siws-radius-pill)}
+.tl-dot.before{border:2px solid var(--siws-plan);background:var(--siws-bg-surface)}
+.tl-dot.after{background:var(--siws-sim-solid)}
+.tl-dot.unplaceable{background:var(--siws-danger-solid)}
+.legend{display:flex;gap:var(--siws-space-3);flex-wrap:wrap;font-size:var(--siws-text-xs);color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:var(--siws-radius-pill)}
+.legend .before{border:2px solid var(--siws-plan)}.legend .after{background:var(--siws-sim-solid)}
+.legend .launch{width:2px;height:12px;border-radius:0;background:var(--siws-danger-solid)}.legend .today{width:2px;height:12px;border-radius:0;background:var(--siws-action)}
+.more{margin-top:var(--siws-space-2)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--siws-space-4);align-items:start}
+.filters{display:flex;gap:var(--siws-space-1);flex-wrap:wrap;margin-bottom:var(--siws-space-3)}
+.change-row{cursor:pointer}
+.change-row button{white-space:nowrap;border:0;background:transparent;padding:0;font:inherit;font-weight:var(--siws-weight-bold);color:var(--siws-action-current);cursor:pointer;text-align:left;font-variant-numeric:tabular-nums}
+.reason{color:var(--siws-text-secondary);font-size:var(--siws-text-xs);line-height:var(--siws-leading-tight);max-width:420px}
+#detail{position:sticky;top:calc(var(--siws-header-h) + var(--siws-space-4));scroll-margin-top:calc(var(--siws-header-h) + var(--siws-space-3))}
+#detail h3{font-size:var(--siws-text-lg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--siws-space-1) var(--siws-space-3);margin:var(--siws-space-3) 0;font-size:var(--siws-text-xs)}
+.facts dt{color:var(--muted)}.facts dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.why{list-style:none;margin:var(--siws-space-2) 0 0;padding:0;display:grid;gap:var(--siws-space-1)}
+.why li{padding:var(--siws-space-2) var(--siws-space-3);border:1px solid var(--line);border-left:4px solid var(--siws-sim-solid);border-radius:var(--siws-radius-sm);font-size:var(--siws-text-xs)}
+.chain{list-style:none;margin:var(--siws-space-2) 0 0;padding:0;display:grid;gap:0}
+.chain li{position:relative;padding:0 0 var(--siws-space-2) 22px;font-size:var(--siws-text-xs);font-variant-numeric:tabular-nums}
+.chain li::before{content:"";position:absolute;left:5px;top:6px;width:8px;height:8px;border-radius:var(--siws-radius-pill);background:var(--siws-sim-solid)}
+.chain li::after{content:"";position:absolute;left:8px;top:16px;bottom:-2px;border-left:2px solid var(--siws-sim-bg)}
+.chain li:last-child::after{display:none}
+.chain li:first-child::before{background:var(--siws-danger-solid)}
+.chain button{border:0;background:transparent;padding:0;font:inherit;font-weight:var(--siws-weight-bold);color:var(--siws-action-current);cursor:pointer}
+.chain li[aria-current=true] button{color:var(--ink)}
+.links{display:grid;grid-template-columns:1fr;gap:var(--siws-space-2);margin-top:var(--siws-space-3)}
+.links a{justify-content:flex-start}
+.sub{margin-top:var(--siws-space-4);font-size:var(--siws-text-xs);font-weight:var(--siws-weight-heavy);color:var(--siws-text-secondary)}
+.ideas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--siws-space-3);margin-top:var(--siws-space-4);text-align:left}
+.ideas .siws-card h3{margin-bottom:var(--siws-space-1)}
+.ideas .siws-card p{font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.intro{padding:var(--siws-space-6)}
+.intro .siws-btn{margin-top:var(--siws-space-4)}
+#results.loading .result-body{opacity:.55;transition:opacity var(--siws-dur-base) var(--siws-ease-standard)}
+/* Result state: a result belongs to the conditions it was computed with; edited conditions make it stale. */
+.result-bar{display:flex;align-items:center;gap:var(--siws-space-2);flex-wrap:wrap;margin-bottom:var(--siws-space-3)}
+.result-bar .scenario{flex:1;min-width:0;font-size:var(--siws-text-xs);color:var(--siws-text-secondary);overflow-wrap:anywhere}
+.stale{display:flex;align-items:center;gap:var(--siws-space-3);flex-wrap:wrap;margin-bottom:var(--siws-space-3);padding:var(--siws-space-3) var(--siws-space-4);border:1px solid var(--siws-warning-solid);border-left-width:4px;border-radius:var(--siws-radius-md);background:var(--siws-warning-bg);color:var(--siws-text);font-size:var(--siws-text-sm)}
+.stale p{flex:1;min-width:200px}
+#results.stale-result .result-body > :not(.result-bar):not(.stale){opacity:.5}
+.notice{margin:0 0 var(--siws-space-3);padding:var(--siws-space-2) var(--siws-space-3);border-radius:var(--siws-radius-sm);font-size:var(--siws-text-xs);background:var(--siws-info-bg);color:var(--siws-text)}
+.notice[data-tone=warning]{background:var(--siws-warning-bg)}
+.gate{max-width:640px;margin:var(--siws-space-8) auto 0;text-align:left}
+.gate h2{font-size:var(--siws-text-lg);margin-bottom:var(--siws-space-2)}
+.gate p{color:var(--siws-text-secondary)}
+.gate .actions{margin-top:var(--siws-space-4)}
+/* Work-order change review inside the block detail */
+.wo{display:grid;gap:var(--siws-space-2);margin-top:var(--siws-space-2)}
+.wo-card{border:1px solid var(--line);border-radius:var(--siws-radius-md);padding:var(--siws-space-3);display:grid;gap:var(--siws-space-2)}
+.wo-head{display:flex;align-items:center;justify-content:space-between;gap:var(--siws-space-2);flex-wrap:wrap}
+.wo-head b{font-variant-numeric:tabular-nums}
+.wo-meta{font-size:var(--siws-text-xs);color:var(--siws-text-secondary)}
+.wo-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--siws-space-2)}
+.wo-form .wide{grid-column:1/-1}
+.wo-form textarea{min-height:64px;resize:vertical}
+.wo-history{font-size:var(--siws-text-xs);color:var(--siws-text-secondary);border-top:1px dashed var(--siws-line);padding-top:var(--siws-space-2)}
+dialog.siws-modal h2{font-size:var(--siws-text-lg);margin-bottom:var(--siws-space-3)}
+dialog .facts{font-size:var(--siws-text-sm)}
+dialog .actions{justify-content:flex-end;margin-top:var(--siws-space-4)}
+dialog .actions .siws-btn:first-child{flex:0 0 auto}
+@media(max-width:1100px){.split{grid-template-columns:minmax(0,1fr)}#detail{position:static}}
+@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr)}#builder{position:static}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ideas{grid-template-columns:1fr}}
+@media(max-width:620px){.tl-row{grid-template-columns:104px minmax(0,1fr)}.card b{font-size:var(--siws-text-xl)}.hide-sm{display:none}}
+@media(pointer:coarse){.kinds button{min-height:var(--siws-touch-target)}}
+@media(prefers-reduced-motion:reduce){#results.loading .result-body{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="hoon-ink" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values=".973 0 0 0 .027  0 .639 0 0 .361  0 0 .596 0 .404  0 0 0 1 0"/>
+  </filter>
+</svg>
+<header>
+  <a class="brand" href="/"><span class="hoon-lockup" role="img" aria-label="Hoon Heavy Industries"><span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt="" width="42" height="42"><b>oon</b></span><span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span></span></a>
+  <span id="viewer"></span>
+<nav class="siws-nav" aria-label="SIWS 화면 이동">
+  <a href="/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-production"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-production" role="group" aria-label="생산">
+      <a href="/control">생산 관제</a>
+      <a href="/hull-progress/">호선 진척</a>
+      <a aria-current="page" href="/whatif">지연 시뮬레이션</a>
+      <a href="/work">우리 팀 작업</a>
+    </div>
+  </div>
+  <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-equipment"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-5"/><path d="M3 21h18"/></svg><span>설비</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-equipment" role="group" aria-label="설비">
+      <a href="/equipment/">장비 모니터링</a>
+      <a href="/equipment/alerts">설비 이상 알림</a>
+    </div>
+  </div>
+  <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
+  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+</nav>
+</header>
+<main>
+  <div class="title-row"><h1>탑재 지연 시뮬레이션</h1><span class="siws-badge" data-tone="sim">시뮬레이션 · 저장 안 함</span></div>
+  <p class="lede">블록 하나가 늦어지거나 크레인이 멈추면 뒤따르는 탑재가 어디까지 밀리고, 진수 일정에 여유가 남는지 미리 봅니다. 현재 ERP 탑재 일정에서 출발해 꼭 움직여야 하는 블록만 다시 배정합니다.</p>
+  <section class="panel gate" id="gate" hidden aria-live="polite"></section>
+
+  <div class="workspace" id="workspace">
+    <section class="panel" id="builder" aria-labelledby="builder-title">
+      <div class="panel-head"><h2 id="builder-title">시나리오</h2><span class="muted">조건 최대 10개</span></div>
+      <label class="field"><span>호선</span><select id="hull" class="siws-select" aria-describedby="hull-note"></select><small id="hull-note"></small></label>
+      <p class="notice" id="target-note" role="status" hidden></p>
+
+      <div class="kinds" role="tablist" aria-label="조건 종류">
+        <button type="button" role="tab" id="tab-delay" aria-controls="form-delay" aria-selected="true" data-kind="delay">블록 지연</button>
+        <button type="button" role="tab" id="tab-crane" aria-controls="form-crane" aria-selected="false" data-kind="crane">크레인 정지</button>
+        <button type="button" role="tab" id="tab-stop" aria-controls="form-stop" aria-selected="false" data-kind="stop">작업 중지</button>
+      </div>
+
+      <form id="form-delay" role="tabpanel" aria-labelledby="tab-delay">
+        <p class="kind-help">블록 제작·도장이 늦어져 계획한 날 탑재할 수 없는 경우입니다. 이 블록 위에 올라가는 후행 블록이 함께 밀립니다.</p>
+        <label class="field"><span>블록</span><select id="delay-block" class="siws-select" required></select><small>계획일 · 크레인 · 뒤따르는 블록 수</small></label>
+        <label class="field"><span>지연 일수</span><input id="delay-days" class="siws-input" type="number" min="1" max="120" value="5" required inputmode="numeric">
+          <span class="quick" role="group" aria-label="자주 쓰는 지연 일수"><button type="button" class="siws-chip" data-days="3">3일</button><button type="button" class="siws-chip" data-days="5">5일</button><button type="button" class="siws-chip" data-days="10">10일</button><button type="button" class="siws-chip" data-days="20">20일</button></span></label>
+        <button type="submit" class="siws-btn siws-btn--secondary">조건 추가</button>
+      </form>
+      <form id="form-crane" role="tabpanel" aria-labelledby="tab-crane" hidden>
+        <p class="kind-help">고장·정기 점검으로 크레인을 쓸 수 없는 기간입니다. 같은 도크의 다른 크레인이 들 수 있는 블록은 크레인을 바꾸고, 아니면 기다립니다.</p>
+        <label class="field"><span>크레인</span><select id="crane" class="siws-select" required></select><small>정격하중 · 배치 도크</small></label>
+        <div class="pair"><label class="field"><span>시작일</span><input id="crane-start" class="siws-input" type="date" required></label>
+          <label class="field"><span>종료일</span><input id="crane-end" class="siws-input" type="date" required></label></div>
+        <button type="submit" class="siws-btn siws-btn--secondary">조건 추가</button>
+      </form>
+      <form id="form-stop" role="tabpanel" aria-labelledby="tab-stop" hidden>
+        <p class="kind-help">태풍·강풍 같은 이유로 야드 전체에서 블록 탑재를 멈추는 기간입니다.</p>
+        <div class="pair"><label class="field"><span>시작일</span><input id="stop-start" class="siws-input" type="date" required></label>
+          <label class="field"><span>종료일</span><input id="stop-end" class="siws-input" type="date" required></label></div>
+        <button type="submit" class="siws-btn siws-btn--secondary">조건 추가</button>
+      </form>
+
+      <p class="sub" id="items-title">적용할 조건</p>
+      <ul class="items" id="items" aria-labelledby="items-title"></ul>
+      <label class="check"><input type="checkbox" id="weekends" checked><span>주말 작업 허용 · 지금 크레인 계획에도 주말 탑재가 들어 있습니다. 끄면 다시 배정하는 블록만 주말을 건너뜁니다.</span></label>
+      <div class="actions">
+        <button type="button" class="siws-btn" id="run" disabled>시뮬레이션 실행</button>
+        <button type="button" class="siws-btn siws-btn--ghost" id="clear" disabled>모두 지우기</button>
+      </div>
+      <p class="status-line" id="status" role="status" aria-live="polite"></p>
+      <details class="basis">
+        <summary>계산 기준과 용어</summary>
+        <ul id="assumptions">
+          <li>기준 일정은 ERP 탑재 일정 제안과 같은 계산 결과입니다.</li>
+          <li>영향받지 않는 블록은 날짜와 크레인을 그대로 두고, 앞당기거나 빈자리를 채우지 않습니다.</li>
+          <li>밀린 블록은 선행 블록 탑재 다음 날 이후, 블록 중량을 들 수 있고 그날 작업이 겹치지 않는 크레인의 첫 빈 시간(07~23시, 2교대)에 다시 배정합니다.</li>
+        </ul>
+        <dl>
+          <dt>탑재</dt><dd>조립을 마친 블록을 크레인으로 들어 도크 안 선체에 올려 붙이는 작업</dd>
+          <dt>선행 블록</dt><dd>먼저 올라가 있어야 하는 아래·옆 블록. 선행이 늦으면 후행도 늦어집니다.</dd>
+          <dt>진수</dt><dd>도크에 물을 채워 배를 띄우는 날. 모든 블록 탑재가 그 전에 끝나야 합니다.</dd>
+          <dt>진수 여유</dt><dd>마지막 블록 탑재일부터 진수 예정일까지 남은 날</dd>
+          <dt>도크 예약</dt><dd>호선이 도크를 쓰기로 한 기간. 넘기면 다음 호선의 착공이 밀릴 수 있습니다.</dd>
+        </dl>
+      </details>
+    </section>
+
+    <section id="results" aria-labelledby="results-title" aria-busy="false">
+      <h2 id="results-title" class="siws-visually-hidden">시뮬레이션 결과</h2>
+      <div class="panel intro" id="intro">
+        <h2>무엇이 늦어지면 어떻게 될까요?</h2>
+        <p class="lede">왼쪽에서 조건을 고르고 <b>시뮬레이션 실행</b>을 누르면, 다시 배정된 블록과 이유, 호선별 진수 여유 변화가 나옵니다. 처음이라면 이 호선에서 뒤따르는 블록이 가장 많은 블록을 5일 늦춰 보세요.</p>
+        <div class="ideas">
+          <div class="siws-card"><h3>블록 지연</h3><p>제작이 늦은 블록 하나가 후행 블록 몇 개를 밀고, 마지막 탑재일이 진수 전에 끝나는지 봅니다.</p></div>
+          <div class="siws-card"><h3>크레인 정지</h3><p>골리앗 크레인이 사흘 멈추면 가벼운 블록은 지브 크레인으로 옮기고, 무거운 블록은 기다립니다.</p></div>
+          <div class="siws-card"><h3>작업 중지</h3><p>태풍으로 이틀 탑재를 멈출 때, 주말 특근을 허용하는지에 따라 회복이 달라지는지 비교합니다.</p></div>
+        </div>
+        <button type="button" class="siws-btn siws-btn--secondary" id="example" disabled>예시 시나리오 실행</button>
+      </div>
+      <div class="result-body" id="result-body" hidden>
+        <div class="result-bar"><span class="siws-badge" id="result-state" data-tone="success">계산 결과</span>
+          <span class="scenario" id="result-scenario"></span>
+          <button type="button" class="siws-btn siws-btn--secondary siws-btn--sm" id="share">공유 링크 복사</button></div>
+        <div class="stale" id="stale" role="status" hidden><p><b>재계산 필요</b> · 조건이 바뀌었습니다. 아래 결과는 이전 조건으로 계산한 것이라 공유와 작업지시 변경을 막아 두었습니다.</p>
+          <button type="button" class="siws-btn siws-btn--sm" id="rerun">바뀐 조건으로 다시 계산</button></div>
+        <div class="cards" id="cards" role="group" aria-label="시나리오 요약"></div>
+        <p class="roots" id="roots"></p>
+
+        <section class="panel" aria-labelledby="hulls-title" id="hulls-panel">
+          <div class="panel-head"><h2 id="hulls-title">호선별 진수 영향</h2><span class="muted">마지막 블록 탑재일과 진수 예정일 사이의 여유</span></div>
+          <div class="siws-table-wrap"><table class="siws-table"><thead><tr><th scope="col">호선</th><th scope="col" class="num">영향 블록</th><th scope="col">마지막 탑재 (기준 → 시나리오)</th><th scope="col">진수 예정</th><th scope="col">진수 여유</th><th scope="col">판정</th></tr></thead><tbody id="hulls"></tbody></table></div>
+        </section>
+
+        <section class="panel" aria-labelledby="timeline-title">
+          <div class="panel-head"><h2 id="timeline-title">기준 → 시나리오 탑재일</h2>
+            <div class="legend" aria-label="표시 구분"><span><i class="before" aria-hidden="true"></i>기준 계획</span><span><i class="after" aria-hidden="true"></i>시나리오</span><span><i class="launch" aria-hidden="true"></i>진수 예정</span><span><i class="today" aria-hidden="true"></i>오늘</span></div></div>
+          <div class="timeline"><div class="tl-scroll" id="timeline" role="list" aria-label="블록별 기준·시나리오 탑재일"></div></div>
+          <button type="button" class="siws-btn siws-btn--ghost siws-btn--sm more" id="timeline-more" hidden></button>
+        </section>
+
+        <div class="split">
+          <section class="panel" aria-labelledby="changes-title">
+            <div class="panel-head"><h2 id="changes-title">다시 배정된 블록</h2><span class="muted" id="changes-note"></span></div>
+            <div class="filters" id="filters" role="group" aria-label="변경 종류 필터"></div>
+            <div class="siws-table-wrap"><table class="siws-table"><thead><tr><th scope="col">블록</th><th scope="col">기준 → 시나리오</th><th scope="col" class="num">변화</th><th scope="col" class="hide-sm">크레인</th><th scope="col" class="hide-sm">이유</th></tr></thead><tbody id="changes"></tbody></table></div>
+          </section>
+          <section class="panel" id="detail" aria-live="polite" aria-label="블록 상세"><p class="muted">표나 타임라인에서 블록을 누르면 밀린 이유와 연쇄 경로가 나옵니다.</p></section>
+        </div>
+
+        <section class="panel" aria-labelledby="displaced-title" id="displaced-panel" hidden>
+          <div class="panel-head"><h2 id="displaced-title">정지 기간의 다른 크레인 작업</h2><span class="muted">의장품·안벽 인양은 다시 배정하지 않습니다. 크레인 계획에서 조정하세요.</span></div>
+          <div class="siws-table-wrap"><table class="siws-table"><thead><tr><th scope="col">작업</th><th scope="col">크레인</th><th scope="col">호선</th><th scope="col">작업 종류</th><th scope="col">일자·시간</th></tr></thead><tbody id="displaced"></tbody></table></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog class="siws-modal" id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">작업지시 변경 확정</h2>
+    <dl class="facts" id="confirm-facts"></dl>
+    <p class="notice" data-tone="warning">확정하면 ERP 작업지시의 작업일이 바뀌고 배정된 협력사 화면에 변경 확인 요청이 표시됩니다. 시뮬레이션의 다른 블록 결과는 반영되지 않습니다.</p>
+    <p class="status-line" id="confirm-status" role="alert"></p>
+    <div class="actions"><button type="submit" value="cancel" class="siws-btn siws-btn--ghost">취소</button>
+      <button type="button" class="siws-btn" id="confirm-save">변경 확정</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const token = (() => { try { return sessionStorage.getItem('shipyard-token') || ''; } catch { return ''; } })();
+const DAY = 86400000;
+const parse = s => new Date(s + 'T00:00:00Z');
+const iso = d => d.toISOString().slice(0, 10);
+const addDays = (s, n) => iso(new Date(parse(s).getTime() + n * DAY));
+const diffDays = (a, b) => Math.round((parse(a) - parse(b)) / DAY);
+const TODAY = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const md = s => s ? `${Number(s.slice(5, 7))}/${s.slice(8, 10)} (${WEEKDAYS[parse(s).getUTCDay()]})` : '—';
+const signed = n => n > 0 ? '+' + n + '일' : n < 0 ? n + '일' : '0일';
+const LIFTING = new Set(['골리앗 크레인', '갠트리 크레인', '지브 크레인']);
+const TIMELINE_ROWS = 40;
+const REQUIRED = ['erection_schedule', 'crane_assignments'];
+
+let me = null, schedule = [], successors = new Map(), cranes = [], hulls = [];
+// computed: the scenario query the shown result was calculated with. When the conditions no longer match it the
+// result is stale: it stays visible for comparison but cannot be shared or used to change work orders.
+let state = {hull: null, kind: 'delay', items: [], result: null, computed: '', filter: 'all', block: null, timelineAll: false};
+let runSeq = 0, inflight = null;
+const can = route => (me?.routes || []).includes(route);
+const canWrite = action => (me?.actions || []).includes(action);
+
+function node(tag, text = '', className = '') {
+  const e = document.createElement(tag);
+  if (text !== '' && text !== null && text !== undefined) e.textContent = text;
+  if (className) e.className = className;
+  return e;
+}
+function badge(text, tone) {
+  const b = node('span', text, 'siws-badge');
+  b.dataset.tone = tone;
+  return b;
+}
+function link(text, href) {
+  const a = node('a', text, 'siws-btn siws-btn--secondary siws-btn--sm');
+  a.href = href;
+  return a;
+}
+async function api(path, options = {}) {
+  const headers = token ? {Authorization: 'Bearer ' + token} : {};
+  if (options.body) headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/' + path, {signal: options.signal, headers,
+    ...(options.body ? {method: 'POST', body: JSON.stringify(options.body)} : {})});
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 401) throw Object.assign(new Error('SIWS에 로그인한 뒤 다시 열어 주세요.'), {login: true});
+  if (response.status === 403) throw Object.assign(new Error(body.error || '이 화면을 볼 권한이 없습니다.'), {forbidden: true});
+  if (!response.ok) throw new Error(body.error || 'ERP 조회 실패 (' + response.status + ')');
+  return body;
+}
+function setStatus(text, tone = '') {
+  $('status').textContent = text;
+  $('status').style.color = tone === 'danger' ? 'var(--siws-danger)' : '';
+}
+
+// ------------------------------------------------------------------ reference data
+
+async function load() {
+  me = await api('me');
+  $('viewer').textContent = (me.name || me.id) + ' · ' + me.group_id;
+  const missing = REQUIRED.filter(route => !(me.routes || []).includes(route));
+  if (missing.length) throw Object.assign(new Error('탑재 일정 제안과 크레인 작업 배정을 조회할 권한이 있어야 시뮬레이션을 쓸 수 있습니다.'), {forbidden: true});
+  const optional = route => (me.routes || []).includes(route) ? api(route).catch(() => []) : Promise.resolve([]);
+  const [rows, links, specs, vessels] = await Promise.all([api('erection_schedule'), optional('erection_links'),
+    optional('equipment_specs'), optional('vessel_details')]);
+  schedule = rows;
+  const next = new Map();
+  for (const l of links) (next.get(l.predecessor_block) || next.set(l.predecessor_block, []).get(l.predecessor_block)).push(l.successor_block);
+  // Every block that sits (directly or not) on top of this one: what a delay of it can push.
+  const memo = new Map();
+  const reach = block => {
+    if (memo.has(block)) return memo.get(block);
+    memo.set(block, new Set());
+    const out = new Set();
+    for (const s of next.get(block) || []) { out.add(s); for (const t of reach(s)) out.add(t); }
+    memo.set(block, out);
+    return out;
+  };
+  successors = new Map(schedule.map(r => [r.block, reach(r.block).size]));
+  cranes = specs.filter(s => LIFTING.has(s.equipment_type)).sort((a, b) => b.capacity_t - a.capacity_t || a.equipment.localeCompare(b.equipment));
+  const vesselType = new Map(vessels.map(v => [v.hull, v.vessel_type]));
+  const byHull = new Map();
+  for (const r of schedule) {
+    const h = byHull.get(r.hull) || byHull.set(r.hull, {hull: r.hull, pending: 0, total: 0, next: null}).get(r.hull);
+    h.total++;
+    if (r.planning_status !== '탑재 완료' && r.scheduled_day) { h.pending++; if (!h.next || r.scheduled_day < h.next) h.next = r.scheduled_day; }
+  }
+  hulls = [...byHull.values()].map(h => ({...h, type: vesselType.get(h.hull)})).sort((a, b) =>
+    (b.pending > 0) - (a.pending > 0) || (a.next || '9').localeCompare(b.next || '9') || a.hull.localeCompare(b.hull));
+}
+
+const pendingBlocks = hull => schedule.filter(r => r.hull === hull && r.planning_status !== '탑재 완료' && r.scheduled_day)
+  .sort((a, b) => a.scheduled_day.localeCompare(b.scheduled_day) || a.block.localeCompare(b.block));
+
+function fillHulls() {
+  $('hull').replaceChildren(...hulls.map(h => {
+    const o = node('option', [h.hull, h.type, h.pending ? `남은 탑재 ${h.pending}블록` : '탑재 완료'].filter(Boolean).join(' · '));
+    o.value = h.hull;
+    o.disabled = !h.pending;
+    return o;
+  }));
+}
+function selectHull(hull) {
+  state.hull = hull;
+  $('hull').value = hull;
+  const blocks = pendingBlocks(hull);
+  const info = hulls.find(h => h.hull === hull);
+  $('hull-note').textContent = info ? `탑재 ${info.total - info.pending}/${info.total} 완료 · 다음 탑재 ${md(info.next)}` : '';
+  $('delay-block').replaceChildren(...blocks.map(r => {
+    const past = r.scheduled_day < TODAY ? ' · 계획일 지남' : '';
+    const o = node('option', `${r.block} · ${md(r.scheduled_day)} · ${r.crane || '크레인 미정'} · 후행 ${successors.get(r.block) || 0}${past}`);
+    o.value = r.block;
+    return o;
+  }));
+  const best = exampleBlock(hull);
+  if (best) $('delay-block').value = best.block;
+  const docks = new Set(blocks.map(r => r.destination));
+  const sorted = [...cranes].sort((a, b) => docks.has(b.station) - docks.has(a.station));
+  $('crane').replaceChildren(...sorted.map(c => {
+    const o = node('option', `${c.equipment} · ${c.capacity_t}t · ${c.station || '배치 없음'}${docks.has(c.station) ? ' · 이 호선 도크' : ''}`);
+    o.value = c.equipment;
+    return o;
+  }));
+  const used = blocks.filter(r => r.scheduled_day >= TODAY).map(r => r.crane).filter(Boolean);
+  const busiest = mostCommon(used);
+  if (busiest) $('crane').value = busiest;
+}
+function mostCommon(values) {
+  const count = new Map();
+  for (const v of values) count.set(v, (count.get(v) || 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+// The block whose delay can push the most others: most successors, earliest still to come.
+function exampleBlock(hull) {
+  const blocks = pendingBlocks(hull);
+  const soon = blocks.filter(r => r.scheduled_day >= TODAY && r.scheduled_day <= addDays(TODAY, 45));
+  const upcoming = soon.length ? soon : blocks.filter(r => r.scheduled_day >= TODAY);
+  return (upcoming.length ? upcoming : blocks).slice().sort((a, b) =>
+    (successors.get(b.block) || 0) - (successors.get(a.block) || 0) || a.scheduled_day.localeCompare(b.scheduled_day))[0];
+}
+
+// ------------------------------------------------------------------ scenario items
+
+function itemText(item) {
+  if (item.kind === 'delay') return [`블록 지연`, `${item.block} · ${item.days}일`];
+  if (item.kind === 'crane') return [`크레인 정지`, `${item.crane} · ${md(item.start)} ~ ${md(item.end)}`];
+  return [`작업 중지`, `${md(item.start)} ~ ${md(item.end)}`];
+}
+function renderItems() {
+  const list = $('items');
+  if (!state.items.length) {
+    const li = node('li', '조건을 추가하세요. 여러 조건을 함께 적용할 수 있습니다.', 'empty-item');
+    list.replaceChildren(li);
+  } else {
+    list.replaceChildren(...state.items.map((item, index) => {
+      const [kind, text] = itemText(item);
+      const li = node('li');
+      const remove = node('button', '×', 'siws-btn siws-btn--ghost siws-btn--sm siws-btn--icon');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `${kind} ${text} 조건 삭제`);
+      remove.onclick = () => { state.items.splice(index, 1); changed(); };
+      li.append(node('span', kind, 'kind'), node('span', text, 'text'), remove);
+      return li;
+    }));
+  }
+  $('run').disabled = !state.items.length;
+  $('clear').disabled = !state.items.length;
+}
+function addItem(item) {
+  if (state.items.length >= 10) { setStatus('조건은 10개까지 추가할 수 있습니다.', 'danger'); return false; }
+  if (item.kind === 'delay') state.items = state.items.filter(i => !(i.kind === 'delay' && i.block === item.block));
+  state.items.push(item);
+  setStatus('');
+  changed();
+  return true;
+}
+const isStale = () => !!state.result && query().toString() !== state.computed;
+// Every edit of the conditions: cancel a calculation still on its way (its answer would describe other
+// conditions), keep the address in step with the conditions, and mark or clear the shown result.
+function changed() {
+  runSeq++;
+  inflight?.abort();
+  inflight = null;
+  idle();
+  renderItems();
+  if (!state.items.length) {
+    const had = !!state.result;
+    state.result = null;
+    state.computed = '';
+    state.block = null;
+    render();
+    if (had) setStatus('조건을 모두 지웠습니다. 이전 결과와 주소의 시나리오도 지웠습니다.');
+  }
+  writeHash();
+  renderResultState();
+}
+function idle() {
+  $('run').replaceChildren(document.createTextNode('시뮬레이션 실행'));
+  $('run').disabled = !state.items.length;
+  $('results').classList.remove('loading');
+  $('results').setAttribute('aria-busy', 'false');
+}
+function scenarioText(q) {
+  const parts = [...q.entries()].map(([key, value]) => key === 'delay' ? `블록 지연 ${value.replace(/:(\d+)$/, ' $1일')}`
+    : key === 'crane_down' ? `크레인 정지 ${value.replaceAll(':', ' ')}` : key === 'stop' ? `작업 중지 ${value.replace(':', ' ~ ')}`
+    : key === 'weekends' ? '주말 작업 금지' : '');
+  return parts.filter(Boolean).join(' · ');
+}
+function renderResultState() {
+  const stale = isStale();
+  $('stale').hidden = !stale;
+  $('results').classList.toggle('stale-result', stale);
+  $('result-state').textContent = stale ? '재계산 필요' : '계산 결과';
+  $('result-state').dataset.tone = stale ? 'warning' : 'success';
+  $('result-scenario').textContent = state.result ? '계산한 조건: ' + scenarioText(new URLSearchParams(state.computed)) : '';
+  $('share').disabled = stale || !state.result;
+  $('share').title = stale ? '조건이 바뀌어 이 결과는 공유할 수 없습니다. 다시 계산하세요.' : '이 결과를 다시 여는 주소를 복사합니다.';
+  for (const control of document.querySelectorAll('[data-needs-fresh]')) control.disabled = stale || control.dataset.blocked === 'true';
+}
+function query() {
+  const q = new URLSearchParams();
+  for (const item of state.items) {
+    if (item.kind === 'delay') q.append('delay', `${item.block}:${item.days}`);
+    else if (item.kind === 'crane') q.append('crane_down', `${item.crane}:${item.start}:${item.end}`);
+    else q.append('stop', `${item.start}:${item.end}`);
+  }
+  if (!$('weekends').checked) q.set('weekends', '0');
+  return q;
+}
+function writeHash() {
+  const q = query();
+  if (state.hull) q.set('hull', state.hull);
+  if (state.block) q.set('block', state.block);
+  history.replaceState(null, '', '#' + q);
+}
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const items = [];
+  for (const v of q.getAll('delay')) { const i = v.lastIndexOf(':'); if (i > 0) items.push({kind: 'delay', block: v.slice(0, i), days: Number(v.slice(i + 1))}); }
+  for (const v of q.getAll('crane_down')) { const [crane, start, end] = v.split(':'); if (crane && start && end) items.push({kind: 'crane', crane, start, end}); }
+  for (const v of q.getAll('stop')) { const [start, end] = v.split(':'); if (start && end) items.push({kind: 'stop', start, end}); }
+  return {items: items.slice(0, 10), hull: q.get('hull'), block: q.get('block'), weekends: q.get('weekends') !== '0'};
+}
+
+// ------------------------------------------------------------------ run and render
+
+async function run() {
+  if (!state.items.length) return;
+  const seq = ++runSeq;
+  const q = query();
+  inflight?.abort();
+  const controller = inflight = new AbortController();
+  writeHash();
+  $('run').disabled = true;
+  $('run').replaceChildren(node('span', '', 'siws-spinner'), document.createTextNode(' 계산 중…'));
+  $('results').classList.add('loading');
+  $('results').setAttribute('aria-busy', 'true');
+  setStatus('');
+  try {
+    const started = performance.now();
+    const result = await api('erection_whatif?' + q, {signal: controller.signal});
+    // A late answer for conditions that have changed since must not cover the screen.
+    if (seq !== runSeq || q.toString() !== query().toString()) return;
+    state.result = result;
+    state.computed = q.toString();
+    state.filter = 'all';
+    state.timelineAll = false;
+    if (!result.changes.some(c => c.block === state.block)) state.block = null;
+    render();
+    const ms = Math.round(performance.now() - started);
+    setStatus(`계산 완료 · ${ms < 1000 ? ms + 'ms' : (ms / 1000).toFixed(1) + '초'} · ERP에는 저장되지 않았습니다.`);
+  } catch (error) {
+    if (seq !== runSeq || error.name === 'AbortError') return;
+    setStatus(error.message, 'danger');
+  } finally {
+    if (seq === runSeq) { inflight = null; idle(); renderResultState(); }
+  }
+}
+
+function render() {
+  const r = state.result;
+  $('intro').hidden = !!r;
+  $('result-body').hidden = !r;
+  renderResultState();
+  if (!r) return;
+  renderCards(r);
+  renderHulls(r);
+  renderTimeline(r);
+  renderChanges(r);
+  renderDetail();
+  renderDisplaced(r);
+  if (r.assumptions?.length) $('assumptions').replaceChildren(...r.assumptions.map(a => node('li', a)));
+}
+
+function card(label, value, hint, tone = '') {
+  const c = node('div', '', 'card');
+  if (tone) c.dataset.tone = tone;
+  c.append(node('span', label, 'label'), node('b', value), node('span', hint, 'hint'));
+  return c;
+}
+function renderCards(r) {
+  const s = r.summary;
+  const worst = r.hulls.filter(h => h.margin_after !== null && h.margin_after !== undefined)
+    .sort((a, b) => a.margin_after - b.margin_after)[0];
+  const launch = s.launch_risks ? card('진수 영향', `위험 ${s.launch_risks}척`, r.hulls.filter(h => h.launch_risk).map(h => h.hull).join(', '), 'danger')
+    : worst ? card('진수 여유 (최소)', `${worst.margin_after}일`, `${worst.hull} · 기준 ${worst.margin_before}일`, worst.margin_after < worst.margin_before ? 'warning' : 'success')
+    : card('진수 영향', '—', '진수 예정일이 등록된 영향 호선 없음');
+  $('cards').replaceChildren(
+    card('다시 배정된 블록', String(s.changed_blocks), `일정 이동 ${s.moved_blocks} · 크레인만 변경 ${s.crane_changed_blocks}${s.unplaceable_blocks ? ' · 배정 불가 ' + s.unplaceable_blocks : ''}`,
+      s.unplaceable_blocks ? 'danger' : s.changed_blocks ? 'warning' : 'success'),
+    card('최대 지연', s.max_shift_days ? '+' + s.max_shift_days + '일' : '0일', `블록별 지연 합계 ${s.total_shift_days}일`, s.max_shift_days ? 'warning' : 'success'),
+    launch,
+    card('도크 예약 초과', String(s.dock_overruns), s.dock_overruns ? '예약 연장 또는 다음 호선 조정 필요' : '예약 기간 안에서 끝남', s.dock_overruns ? 'danger' : 'success'));
+  const roots = s.roots.map(x => `${x.cause} → ${x.blocks}블록`).join(' · ');
+  $('roots').textContent = s.changed_blocks ? '원인별 영향: ' + roots : '이 조건으로 움직여야 하는 블록이 없습니다. 계획에 여유가 있거나 이미 탑재를 마친 구간입니다.';
+}
+
+const riskTone = h => h.launch_risk ? 'danger' : /여유 없음|감소/.test(h.risk) ? 'warning' : /변경/.test(h.risk) ? 'info' : 'success';
+function renderHulls(r) {
+  $('hulls-panel').hidden = !r.hulls.length;
+  $('hulls').replaceChildren(...r.hulls.map(h => {
+    const tr = node('tr');
+    const last = node('td', '', 'mono');
+    last.append(document.createTextNode(md(h.last_before)), node('span', '→', 'arrow'), document.createTextNode(h.last_after ? md(h.last_after) : '미정'));
+    if (h.shift_days) last.append(document.createTextNode(' '), node('span', signed(h.shift_days), 'delta up'));
+    const margin = node('td', '', 'mono');
+    if (h.launch_day) {
+      margin.append(document.createTextNode(`${h.margin_before}일`), node('span', '→', 'arrow'));
+      margin.append(node('span', h.margin_after === null ? '—' : `${h.margin_after}일`, 'delta ' + (h.margin_after < 0 ? 'up' : h.margin_after < h.margin_before ? 'up' : 'zero')));
+    } else margin.textContent = h.launched ? `진수 완료 (${md(h.launched)})` : '—';
+    const verdict = node('td');
+    verdict.append(badge(h.risk, riskTone(h)));
+    tr.append(node('th', h.hull), node('td', String(h.changed), 'num mono'), last, node('td', h.launch_day ? md(h.launch_day) : '—', 'mono'), margin, verdict);
+    tr.firstChild.scope = 'row';
+    return tr;
+  }));
+}
+
+function renderTimeline(r) {
+  // In erection order (planned day), so the chain reads left to right; the table keeps the biggest delays first.
+  const rows = r.changes.filter(c => c.baseline_day).slice()
+    .sort((a, b) => a.baseline_day.localeCompare(b.baseline_day) || (a.day || '9').localeCompare(b.day || '9') || a.block.localeCompare(b.block));
+  const shown = state.timelineAll ? rows : rows.slice(0, TIMELINE_ROWS);
+  const launches = r.hulls.filter(h => h.launch_day).map(h => h.launch_day);
+  const days = rows.flatMap(c => [c.baseline_day, c.day]).filter(Boolean).concat(launches);
+  const box = $('timeline');
+  if (!rows.length) { box.replaceChildren(node('p', '움직인 블록이 없습니다.', 'siws-empty')); $('timeline-more').hidden = true; return; }
+  let first = days.reduce((a, b) => a < b ? a : b), last = days.reduce((a, b) => a > b ? a : b);
+  first = addDays(first, -1); last = addDays(last, 2);
+  const span = Math.max(1, diffDays(last, first));
+  const pos = d => (diffDays(d, first) / span * 100).toFixed(3) + '%';
+  const step = span > 120 ? 28 : span > 45 ? 14 : span > 16 ? 7 : span > 7 ? 2 : 1;
+  const guides = track => {
+    for (let d = first, i = 0; d <= last; d = addDays(first, ++i * step)) {
+      const t = node('i', '', 'tl-tick');
+      t.style.left = pos(d);
+      track.append(t);
+    }
+    if (TODAY >= first && TODAY <= last) { const t = node('i', '', 'tl-today'); t.style.left = pos(TODAY); track.append(t); }
+    for (const l of launches) if (l >= first && l <= last) { const t = node('i', '', 'tl-launch'); t.style.left = pos(l); track.append(t); }
+  };
+  const axis = node('div', '', 'tl-row axis');
+  const axisTrack = node('div', '', 'tl-track');
+  axis.append(node('div', '블록', 'tl-label'), axisTrack);
+  const launchAt = launches.filter(l => l >= first && l <= last).map(l => diffDays(l, first) / span);
+  for (let d = first, i = 0; d <= last; d = addDays(first, ++i * step)) {
+    const t = node('i', '', 'tl-tick');
+    t.style.left = pos(d);
+    // A date label right before a launch line would sit under the launch label: leave it out.
+    const at = diffDays(d, first) / span;
+    if (!launchAt.some(l => l - at >= 0 && l - at < 0.14)) t.append(node('span', md(d).replace(/ \(.\)/, '')));
+    axisTrack.append(t);
+  }
+  for (const h of r.hulls) if (h.launch_day && h.launch_day >= first && h.launch_day <= last) {
+    const t = node('i', '', 'tl-launch');
+    t.style.left = pos(h.launch_day);
+    t.append(node('span', `${h.hull} 진수`));
+    axisTrack.append(t);
+  }
+  axis.setAttribute('aria-hidden', 'true');
+  const lines = shown.map(c => {
+    const row = node('div', '', 'tl-row');
+    row.setAttribute('role', 'listitem');
+    row.setAttribute('aria-selected', String(c.block === state.block));
+    const label = node('button', c.block, 'tl-label');
+    label.type = 'button';
+    label.title = c.explanation;
+    label.setAttribute('aria-label', `${c.block}: 기준 ${md(c.baseline_day)}, 시나리오 ${c.day ? md(c.day) : '미정'}, ${signed(c.shift_days || 0)}`);
+    label.onclick = () => selectBlock(c.block);
+    const track = node('div', '', 'tl-track');
+    guides(track);
+    if (c.day && c.day !== c.baseline_day) {
+      const line = node('i', '', 'tl-span');
+      line.style.left = pos(c.baseline_day);
+      line.style.width = `calc(${pos(c.day)} - ${pos(c.baseline_day)})`;
+      track.append(line);
+    }
+    const before = node('i', '', 'tl-dot before');
+    before.style.left = pos(c.baseline_day);
+    track.append(before);
+    const after = node('i', '', 'tl-dot ' + (c.day ? 'after' : 'unplaceable'));
+    after.style.left = pos(c.day || last);
+    track.append(after);
+    row.append(label, track);
+    return row;
+  });
+  box.replaceChildren(axis, ...lines);
+  const more = $('timeline-more');
+  more.hidden = rows.length <= TIMELINE_ROWS;
+  more.textContent = state.timelineAll ? '처음 40개만 보기' : `나머지 ${rows.length - TIMELINE_ROWS}개 더 보기`;
+}
+
+const FILTERS = [['all', '전체', () => true], ['moved', '일정 이동', c => c.change === 'moved'],
+  ['crane_changed', '크레인만 변경', c => c.change === 'crane_changed'], ['unplaceable', '배정 불가', c => c.change === 'unplaceable'],
+  ['dock', '도크 예약 초과', c => !!c.dock_issue]];
+function renderChanges(r) {
+  const counts = new Map(FILTERS.map(([key, , test]) => [key, r.changes.filter(test).length]));
+  $('filters').replaceChildren(...FILTERS.filter(([key]) => key === 'all' || counts.get(key)).map(([key, label]) => {
+    const b = node('button', `${label} ${counts.get(key)}`, 'siws-chip');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(state.filter === key));
+    b.onclick = () => { state.filter = key; renderChanges(r); };
+    return b;
+  }));
+  const test = FILTERS.find(([key]) => key === state.filter)?.[2] || (() => true);
+  const rows = r.changes.filter(test);
+  $('changes-note').textContent = `${rows.length}개 블록 · 큰 지연 순`;
+  if (!rows.length) {
+    const tr = node('tr'), td = node('td', '움직인 블록이 없습니다.', 'muted');
+    td.colSpan = 5;
+    tr.append(td);
+    $('changes').replaceChildren(tr);
+    return;
+  }
+  $('changes').replaceChildren(...rows.map(c => {
+    const tr = node('tr', '', 'change-row');
+    tr.setAttribute('aria-selected', String(c.block === state.block));
+    const name = node('button', c.block);
+    name.type = 'button';
+    name.onclick = event => { event.stopPropagation(); selectBlock(c.block); };
+    const id = node('td');
+    id.append(name);
+    const days = node('td', '', 'mono');
+    days.append(document.createTextNode(md(c.baseline_day)), node('span', '→', 'arrow'), document.createTextNode(c.day ? md(c.day) : '미정'));
+    const delta = node('td', c.change === 'unplaceable' ? '미정' : signed(c.shift_days), 'num delta ' + (c.change === 'unplaceable' || c.shift_days > 0 ? 'up' : 'zero'));
+    const crane = node('td', c.crane && c.crane !== c.baseline_crane ? `${c.baseline_crane} → ${c.crane}` : (c.crane || c.baseline_crane || '—'), 'mono hide-sm');
+    const reason = node('td', '', 'hide-sm');
+    reason.append(node('div', c.explanation, 'reason'));
+    tr.append(id, days, delta, crane, reason);
+    tr.onclick = () => selectBlock(c.block);
+    return tr;
+  }));
+}
+
+function selectBlock(block) {
+  state.block = block;
+  writeHash();
+  renderDetail();
+  for (const row of $('changes').querySelectorAll('tr')) row.setAttribute('aria-selected', String(row.querySelector('button')?.textContent === block));
+  for (const row of $('timeline').querySelectorAll('.tl-row:not(.axis)')) row.setAttribute('aria-selected', String(row.querySelector('.tl-label')?.textContent === block));
+  if (matchMedia('(max-width: 1100px)').matches) $('detail').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+
+function renderDetail() {
+  const box = $('detail');
+  const r = state.result;
+  const c = r?.changes.find(x => x.block === state.block);
+  if (!c) { box.replaceChildren(node('p', '표나 타임라인에서 블록을 누르면 밀린 이유와 연쇄 경로가 나옵니다.', 'muted')); return; }
+  const byBlock = new Map(r.changes.map(x => [x.block, x]));
+  const head = node('div', '', 'panel-head');
+  head.append(node('h3', c.block), badge(c.change === 'unplaceable' ? '배정 불가' : c.change === 'crane_changed' ? '크레인 변경' : signed(c.shift_days) + ' 지연',
+    c.change === 'unplaceable' ? 'danger' : c.change === 'crane_changed' ? 'info' : 'warning'));
+  const facts = node('dl', '', 'facts');
+  const fact = (k, v) => facts.append(node('dt', k), node('dd', v));
+  fact('호선 · 도크', `${c.hull} · ${c.destination}`);
+  fact('중량', c.weight_t === null ? '미등록' : `${Math.round(c.weight_t * 10) / 10}t`);
+  fact('기준', `${md(c.baseline_day)} · ${c.baseline_crane || '크레인 미정'}`);
+  fact('시나리오', c.day ? `${md(c.day)} · ${c.crane}${c.start_hour !== null ? ` · ${String(c.start_hour).padStart(2, '0')}시 시작` : ''}` : '탑재일 미정');
+  if (c.earliest) fact('가능한 첫날', md(c.earliest));
+  const why = node('ul', '', 'why');
+  for (const part of (c.explanation || '').split(' · ').filter(Boolean)) why.append(node('li', part));
+  const parts = [head, facts, node('p', '왜 움직였나', 'sub'), why];
+  if (c.chain?.length > 1) {
+    const chain = node('ol', '', 'chain');
+    for (const b of c.chain) {
+      const x = byBlock.get(b);
+      const li = node('li');
+      if (b === c.block) li.setAttribute('aria-current', 'true');
+      const btn = node('button', b);
+      btn.type = 'button';
+      btn.onclick = () => selectBlock(b);
+      li.append(btn, document.createTextNode(x ? ` · ${md(x.baseline_day)} → ${x.day ? md(x.day) : '미정'} (${x.change === 'unplaceable' ? '미정' : signed(x.shift_days)})` : ''));
+      chain.append(li);
+    }
+    parts.push(node('p', `연쇄 경로 · ${c.root || ''}`, 'sub'), chain);
+  } else if (c.root) parts.push(node('p', `원인 · ${c.root}`, 'sub'));
+  const orders = node('div', '', 'wo');
+  parts.push(node('p', '작업지시 변경 검토', 'sub'), orders);
+  renderOrders(c, orders);
+  const links = node('div', '', 'links');
+  links.append(link('생산 관제에서 보기 ↗', '/control#' + new URLSearchParams({hull: c.hull, block: c.block})),
+    link('디지털 트윈에서 보기 ↗', '/twin/?' + new URLSearchParams({hull: c.hull, block: c.block})),
+    link('ERP 탑재 계획 열기 ↗', '/erp/#' + new URLSearchParams({open: 'erection_plans', q: c.block})));
+  parts.push(links);
+  box.replaceChildren(...parts);
+}
+
+// ------------------------------------------------------------------ work orders of a block: review → confirm
+// The simulation itself changes nothing. A production manager with the right to change work orders reviews one
+// order at a time (before → after, reason) and confirms it; the assigned company then sees it in /work.
+
+const orderCache = new Map();   // hull → Promise of its orders, activities, assignments and confirmed changes
+let orderSeq = 0, pendingChange = null;
+const mondayOf = s => addDays(s, -((parse(s).getUTCDay() + 6) % 7));
+const nextMonday = s => mondayOf(s) === s ? s : addDays(mondayOf(s), 7);
+
+async function allRows(route, params) {
+  const out = [];
+  for (let page = 0; ; page++) {
+    const r = await api(route + '?' + new URLSearchParams({...params, size: '200', page: String(page)}));
+    out.push(...r.rows);
+    if (page + 1 >= r.pages) return out;
+  }
+}
+function hullOrders(hull) {
+  if (!orderCache.has(hull)) orderCache.set(hull, Promise.all([allRows('orders', {hull}), allRows('activities', {hull}),
+    can('order_assignments') ? allRows('order_assignments', {hull}) : null,
+    can('order_changes') ? allRows('order_changes', {hull}) : null])
+    .then(([orders, activities, assignments, changes]) => ({orders, activities, assignments, changes}))
+    .catch(error => { orderCache.delete(hull); throw error; }));
+  return orderCache.get(hull);
+}
+// The scenario's shift applied to one order: weekly orders stay on Mondays, nothing goes before today.
+function proposal(order, shift) {
+  let day = addDays(order.day, shift);
+  if (order.cadence === '주간') day = mondayOf(day);
+  if (day >= TODAY) return {day, adjusted: false};
+  return {day: order.cadence === '주간' ? nextMonday(TODAY) : TODAY, adjusted: true};
+}
+
+async function renderOrders(c, box) {
+  const seq = ++orderSeq;
+  if (!can('orders') || !can('activities')) {
+    box.replaceChildren(node('p', '작업지시 조회 권한이 없어 이 블록의 작업지시를 검토할 수 없습니다.', 'muted'));
+    return;
+  }
+  box.replaceChildren(node('p', '작업지시를 불러오는 중…', 'muted'));
+  let data;
+  try { data = await hullOrders(c.hull); }
+  catch (error) { if (seq === orderSeq) box.replaceChildren(node('p', error.message, 'muted')); return; }
+  if (seq !== orderSeq) return;
+  const acts = new Map(data.activities.map(a => [a.id, a]));
+  const assigned = new Map((data.assignments || []).map(a => [a.work_order, a]));
+  const company = o => assigned.get(o.id) || (o.parent ? assigned.get(o.parent) : null);
+  const list = data.orders.filter(o => acts.get(o.activity)?.block === c.block)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
+  const open = list.filter(o => o.inspection !== '합격');
+  const erpLink = link('ERP 작업지시 열기 ↗', '/erp/#' + new URLSearchParams({open: 'orders', q: c.block}));
+  if (!open.length) {
+    box.replaceChildren(node('p', list.length ? '이 블록의 작업지시는 모두 검사 합격으로 끝나 바꿀 것이 없습니다.'
+      : '이 블록에 발행된 작업지시가 없습니다. 작업지시는 ERP 작업지시·실적에서 발행합니다.', 'muted'), erpLink);
+    return;
+  }
+  const shift = c.change === 'moved' ? c.shift_days || 0 : 0;
+  const writable = canWrite('order_changes');
+  const cards = open.map(o => {
+    const card = node('div', '', 'wo-card');
+    const head = node('div', '', 'wo-head');
+    const stage = acts.get(o.activity)?.stage || o.activity;
+    head.append(node('b', o.id), badge(`${o.cadence} · ${stage}`, 'neutral'));
+    const who = company(o);
+    card.append(head, node('p', `${o.instruction} · 현재 작업일 ${md(o.day)}${o.cadence === '주간' ? ' 주' : ''}`, 'wo-meta'),
+      node('p', who ? `협력사 ${who.contractor_name || who.contractor}` : '배정된 협력사 없음 · 확정해도 협력사 화면에는 보이지 않습니다', 'wo-meta'));
+    const past = (data.changes || []).filter(h => h.work_order === o.id);
+    if (past.length) {
+      const h = past[0];
+      card.append(node('p', `최근 변경 ${h.id} · ${md(h.before_day)} → ${md(h.after_day)} · ` +
+        (h.acknowledged_at ? `협력사 확인 ${new Date(new Date(h.acknowledged_at).getTime() + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : '협력사 확인 대기'), 'wo-history'));
+    }
+    if (!writable) {
+      card.append(node('p', '작업지시를 변경하려면 「작업지시·실적」 등록 권한이 필요합니다.', 'wo-meta'));
+      return card;
+    }
+    const plan = proposal(o, shift);
+    const form = node('div', '', 'wo-form');
+    const dayField = node('label', '', 'field');
+    const day = Object.assign(node('input', '', 'siws-input'), {type: 'date', value: plan.day, min: TODAY});
+    dayField.append(node('span', '변경 후 작업일'), day);
+    const timeField = node('label', '', 'field');
+    const time = Object.assign(node('input', '', 'siws-input'), {type: 'time'});
+    timeField.append(node('span', '시작 시각 (선택)'), time);
+    const reasonField = node('label', '', 'field wide');
+    const reason = Object.assign(node('textarea', '', 'siws-input'), {maxLength: 300,
+      value: `${c.block} 탑재 ${md(c.baseline_day)} → ${c.day ? md(c.day) : '미정'} (${signed(shift)}) 시뮬레이션 검토 반영` + (c.root ? ` · 원인: ${c.root}` : '')});
+    reasonField.append(node('span', '변경 사유 (협력사에 그대로 표시)'), reason);
+    const hint = shift === 0 ? '이 블록은 일정이 바뀌지 않아 제안일이 현재와 같습니다.'
+      : plan.adjusted ? '제안일이 이미 지나 오늘 이후로 맞췄습니다.'
+      : plan.day === o.day ? '같은 주 안에서 흡수돼 작업지시를 바꾸지 않아도 됩니다.'
+      : `시뮬레이션 지연 ${signed(shift)}을 반영한 제안${o.cadence === '주간' ? ' (주간 지시는 월요일)' : ''}`;
+    const submit = node('button', '변경 확정…', 'siws-btn siws-btn--sm wide');
+    submit.type = 'button';
+    submit.dataset.needsFresh = 'true';
+    submit.disabled = isStale();
+    submit.onclick = () => openConfirm({order: o, block: c, company: who, stage, after: day.value, time: time.value,
+      reason: reason.value.trim(), card});
+    form.append(dayField, timeField, reasonField, node('p', hint, 'wo-meta wide'), submit);
+    card.append(form);
+    return card;
+  });
+  box.replaceChildren(...cards, erpLink);
+}
+
+function openConfirm(change) {
+  if (isStale()) return setStatus('조건이 바뀌었습니다. 다시 계산한 뒤 확정하세요.', 'danger');
+  if (!change.after) return setStatus('변경 후 작업일을 입력하세요.', 'danger');
+  if (change.reason.length < 4) return setStatus('변경 사유를 4자 이상 입력하세요.', 'danger');
+  pendingChange = change;
+  const facts = $('confirm-facts');
+  const fact = (k, v) => facts.append(node('dt', k), node('dd', v));
+  facts.replaceChildren();
+  fact('작업지시', `${change.order.id} · ${change.order.cadence} · ${change.stage}`);
+  fact('블록', `${change.block.hull} · ${change.block.block}`);
+  fact('협력사', change.company ? (change.company.contractor_name || change.company.contractor) : '배정 없음');
+  fact('작업일', `${md(change.order.day)} → ${md(change.after)}`);
+  if (change.time) fact('시작 시각', change.time);
+  fact('사유', change.reason);
+  fact('근거', '시뮬레이션 ' + scenarioText(new URLSearchParams(state.computed)));
+  $('confirm-status').textContent = '';
+  $('confirm-save').disabled = false;
+  $('confirm').showModal();
+}
+async function saveChange() {
+  const change = pendingChange;
+  if (!change || isStale()) return;
+  $('confirm-save').disabled = true;
+  try {
+    const saved = await api('order_changes', {body: {work_order: change.order.id, after_day: change.after,
+      start_time: change.time || '', reason: change.reason, scenario: state.computed}});
+    $('confirm').close();
+    orderCache.delete(change.block.hull);
+    setStatus(`${saved.id} 확정 · ${change.order.id} 작업일 ${md(change.order.day)} → ${md(change.after)}` +
+      (change.company ? ' · 협력사 확인 대기' : ' · 배정된 협력사 없음'));
+    renderDetail();
+  } catch (error) {
+    $('confirm-status').textContent = error.message;
+    $('confirm-save').disabled = false;
+  }
+}
+
+function renderDisplaced(r) {
+  const jobs = r.displaced_crane_jobs || [];
+  $('displaced-panel').hidden = !jobs.length;
+  $('displaced').replaceChildren(...jobs.slice(0, 200).map(j => {
+    const tr = node('tr');
+    tr.append(node('td', j.id, 'mono'), node('td', j.equipment, 'mono'), node('td', j.hull, 'mono'), node('td', j.crane_work),
+      node('td', `${md(j.work_day)} ${String(j.start_hour).padStart(2, '0')}시 · ${j.hours}시간`, 'mono'));
+    return tr;
+  }));
+}
+
+// ------------------------------------------------------------------ wiring
+
+function setKind(kind) {
+  state.kind = kind;
+  for (const tab of document.querySelectorAll('.kinds [role=tab]')) {
+    const on = tab.dataset.kind === kind;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $('form-' + tab.dataset.kind).hidden = !on;
+  }
+}
+function defaultDates() {
+  const start = TODAY, end = addDays(TODAY, 2);
+  for (const [a, b] of [['crane-start', 'crane-end'], ['stop-start', 'stop-end']]) {
+    if (!$(a).value) $(a).value = start;
+    if (!$(b).value) $(b).value = a === 'stop-start' ? addDays(TODAY, 1) : end;
+  }
+}
+function validSpan(start, end) {
+  if (!start || !end) return '시작일과 종료일을 입력하세요.';
+  if (end < start) return '종료일은 시작일 이후여야 합니다.';
+  if (diffDays(end, start) + 1 > 90) return '기간은 90일 이하로 지정하세요.';
+  return '';
+}
+
+function wire() {
+  $('hull').onchange = () => selectHull($('hull').value);
+  const tabs = [...document.querySelectorAll('.kinds [role=tab]')];
+  for (const tab of tabs) {
+    tab.onclick = () => setKind(tab.dataset.kind);
+    tab.onkeydown = event => {
+      const index = tabs.indexOf(tab);
+      const next = event.key === 'ArrowRight' ? tabs[(index + 1) % tabs.length] : event.key === 'ArrowLeft' ? tabs[(index + tabs.length - 1) % tabs.length] : null;
+      if (next) { event.preventDefault(); setKind(next.dataset.kind); next.focus(); }
+    };
+  }
+  for (const chip of document.querySelectorAll('[data-days]')) chip.onclick = () => { $('delay-days').value = chip.dataset.days; };
+  $('form-delay').onsubmit = event => {
+    event.preventDefault();
+    const days = Number($('delay-days').value);
+    if (!$('delay-block').value) return setStatus('지연할 블록을 고르세요.', 'danger');
+    if (!Number.isInteger(days) || days < 1 || days > 120) return setStatus('지연 일수는 1~120일로 입력하세요.', 'danger');
+    addItem({kind: 'delay', block: $('delay-block').value, days});
+  };
+  $('form-crane').onsubmit = event => {
+    event.preventDefault();
+    const error = validSpan($('crane-start').value, $('crane-end').value);
+    if (error) return setStatus(error, 'danger');
+    addItem({kind: 'crane', crane: $('crane').value, start: $('crane-start').value, end: $('crane-end').value});
+  };
+  $('form-stop').onsubmit = event => {
+    event.preventDefault();
+    const error = validSpan($('stop-start').value, $('stop-end').value);
+    if (error) return setStatus(error, 'danger');
+    addItem({kind: 'stop', start: $('stop-start').value, end: $('stop-end').value});
+  };
+  $('run').onclick = run;
+  $('clear').onclick = () => { state.items = []; changed(); };
+  $('weekends').onchange = () => { const had = !!state.result; changed(); if (had) run(); };
+  $('rerun').onclick = run;
+  $('confirm-save').onclick = saveChange;
+  $('share').onclick = async () => {
+    if (isStale()) return;
+    try { await navigator.clipboard.writeText(location.href); setStatus('이 결과를 여는 주소를 복사했습니다.'); }
+    catch { setStatus('주소를 복사하지 못했습니다. 주소창의 주소를 직접 복사하세요.', 'danger'); }
+  };
+  $('example').onclick = () => {
+    const best = exampleBlock(state.hull);
+    if (!best) return;
+    state.items = [{kind: 'delay', block: best.block, days: 5}];
+    changed();
+    run();
+  };
+  $('timeline-more').onclick = () => { state.timelineAll = !state.timelineAll; renderTimeline(state.result); };
+}
+
+async function start() {
+  wire();
+  setKind('delay');
+  defaultDates();
+  renderItems();
+  try {
+    await load();
+  } catch (error) {
+    // A shared link opened without the rights: say why on the first screen and offer the way back, no empty form.
+    showGate(error.login ? '로그인이 필요합니다' : error.forbidden ? '이 화면을 열 권한이 없습니다' : '시뮬레이션을 열 수 없습니다',
+      error.login ? 'SIWS에 로그인한 뒤 이 주소를 다시 여세요. 로그인 정보는 이 브라우저 탭에서만 유지됩니다.'
+        : error.forbidden ? error.message + ' 필요한 권한: 「중일정 · 선체」(탑재 일정 제안)와 「소일정 (주간·일일)」(크레인 작업 배정) 조회. 관리자에게 요청하세요.'
+        : error.message, error.login);
+    return;
+  }
+  fillHulls();
+  if (!hulls.some(h => h.pending)) {
+    const empty = node('div', '', 'siws-empty');
+    empty.append(node('strong', '남은 탑재가 있는 호선이 없습니다.'), node('p', 'ERP에서 탑재 계획을 등록하면 시뮬레이션할 수 있습니다.'));
+    $('intro').replaceChildren(empty);
+    return;
+  }
+  const linked = readHash();
+  // Default: the hull where one late block pushes the most others (the most instructive first scenario).
+  const reachOf = h => successors.get(exampleBlock(h.hull)?.block) || 0;
+  const soon = h => pendingBlocks(h.hull).some(r => r.scheduled_day >= TODAY && r.scheduled_day <= addDays(TODAY, 45));
+  const busiest = hulls.filter(h => h.pending).sort((a, b) => soon(b) - soon(a) || reachOf(b) - reachOf(a) ||
+    (a.next || '').localeCompare(b.next || ''))[0];
+  const hull = hulls.find(h => h.hull === linked.hull && h.pending)?.hull
+    || hulls.find(h => linked.items.some(i => i.kind === 'delay' && schedule.find(r => r.block === i.block)?.hull === h.hull))?.hull
+    || busiest?.hull;
+  selectHull(hull);
+  $('example').disabled = false;
+  $('weekends').checked = linked.weekends;
+  target(linked.block, linked.hull, !linked.items.length);
+  if (linked.items.length) {
+    state.items = linked.items;
+    state.block = linked.block;
+    renderItems();
+    await run();
+  }
+  // A shared scenario link opened on this page (only the hash changes) is applied in place.
+  addEventListener('hashchange', () => {
+    const next = readHash();
+    const current = new URLSearchParams(location.hash.slice(1));
+    current.delete('hull'); current.delete('block');
+    if (query().toString() === current.toString() && next.block === state.block) return;
+    const h = hulls.find(x => x.hull === next.hull && x.pending)?.hull;
+    if (h && h !== state.hull) selectHull(h);
+    target(next.block, next.hull, !next.items.length);
+    state.block = next.block;
+    if (!next.items.length) return;
+    state.items = next.items;
+    $('weekends').checked = next.weekends;
+    renderItems();
+    run();
+  });
+}
+
+function showGate(title, message, login) {
+  const gate = $('gate');
+  const actions = node('div', '', 'actions');
+  actions.append(link(login ? '포털에서 로그인' : '포털 홈으로 돌아가기', '/'));
+  if (!login && history.length > 1) {
+    const back = node('button', '이전 화면', 'siws-btn siws-btn--ghost siws-btn--sm');
+    back.type = 'button';
+    back.onclick = () => history.back();
+    actions.append(back);
+  }
+  gate.replaceChildren(node('h2', title), node('p', message), actions);
+  gate.hidden = false;
+  $('workspace').hidden = true;
+  actions.firstChild.focus();
+}
+
+// A block handed over from production control (#hull=…&block=…): pick it as the delay target, or say why not.
+function target(block, hull, announce = true) {
+  const note = $('target-note');
+  note.hidden = true;
+  if (!block) return;
+  if (!announce) {   // a block picked in a shared result: only preselect it when it can be delayed
+    const row = schedule.find(r => r.block === block && r.planning_status !== '탑재 완료' && r.scheduled_day);
+    if (row && row.hull === state.hull) $('delay-block').value = block;
+    return;
+  }
+  const row = schedule.find(r => r.block === block);
+  let reason = '';
+  if (!row) reason = `${block}은(는) ERP 탑재 계획에 없는 블록이라 지연을 가정할 수 없습니다.`;
+  else if (row.planning_status === '탑재 완료') reason = `${block}은(는) 이미 탑재 검사에 합격해 지연을 가정할 수 없습니다.`;
+  else if (!row.scheduled_day) reason = `${block}은(는) 탑재 예정일을 정할 수 없어(${row.planning_status || '계획 확인 필요'}) 지연을 가정할 수 없습니다.`;
+  else if (hull && row.hull !== hull) reason = `${block}은(는) ${hull}이 아니라 ${row.hull}의 블록입니다.`;
+  if (reason) {
+    note.dataset.tone = 'warning';
+    note.textContent = reason + ' 아래 목록에서 다른 블록을 고르세요.';
+    note.hidden = false;
+    return;
+  }
+  if (row.hull !== state.hull) selectHull(row.hull);
+  setKind('delay');
+  $('delay-block').value = block;
+  note.dataset.tone = '';
+  note.textContent = `생산 관제에서 고른 ${block}(탑재 예정 ${md(row.scheduled_day)})을 지연 블록으로 골라 두었습니다. 지연 일수를 정하고 조건 추가를 누르세요.`;
+  note.hidden = false;
+}
+start();
+</script>
+<script src="/assistant/widget.js" data-context="portal" defer></script>
+</body>
+</html>

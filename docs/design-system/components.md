@@ -5,7 +5,7 @@
 | 컴포넌트 | 클래스·마크업 | 규칙 |
 | --- | --- | --- |
 | Header | `body > header.siws-header` | 고정, `--siws-header-h`. 좌측 `.hoon-lockup`, 가운데 `nav.siws-nav`, 우측 `.siws-session`. 기존 페이지의 `.hoon-account`, `#session-bar`, `#header-account`도 같은 칸에 놓인다. |
-| Navigation | `nav.siws-nav a[aria-current=page]` | 모든 화면이 같은 다섯 항목을 같은 순서로 둔다: 포털 홈 · 생산 관제 · 생산관리 ERP · 디지털 트윈 · 야드 셔틀(`tools/verify design`이 확인). 야드 지도는 포털 홈과 생산 관제에서 들어간다. 현재 화면은 `aria-current="page"`. 900px 이하는 아이콘을 숨기고, 640px 이하는 둘째 줄로 내려 가로 스크롤한다. |
+| Navigation | `nav.siws-nav` · `.siws-nav-group` · `a[aria-current=page]` | 포털 홈 카드와 같은 화면을 모두 둔다: 포털 홈 · 생산▾(생산 관제 · 호선 진척 · 지연 시뮬레이션 · 우리 팀 작업) · 생산관리 ERP · 설비▾(장비 모니터링 · 설비 이상 알림) · 디지털 트윈 · 야드 셔틀. 마크업은 `tools/design-check.py`의 `NAV_TREE`에서 생성한다(`--write`로 모든 페이지에 쓰고, 검사는 생성본과 다르면 실패). 홈 카드를 더하면 `NAV_TREE`와 `CURRENT`도 함께 고친다. 그룹은 641px 이상에서 트리거 아래 메뉴로 열린다(마우스 올림·탭·Enter, ↑↓ 이동, Esc·바깥 클릭으로 닫음, `siws-theme.js`가 `aria-expanded`를 맞춘다). 현재 화면이 든 그룹의 트리거도 선택 표시를 받는다. 1180px 이하는 아이콘을 숨기고(▾는 유지), 640px 이하는 그룹을 풀어 열 개 링크를 둘째 줄에 가로 스크롤로 늘어놓고 현재 화면 링크를 보이는 위치로 옮긴다. |
 | Sidebar | ERP `.erp-side > #tabs .nav-group`, `.nav-items button[aria-pressed]`, `.nav-count[data-tone]` | 선택 항목은 `--siws-action-selected` 배경과 왼쪽 3px 액션 선. 그룹 머리는 아이콘 + 12px 보조 텍스트이고 접힌다. 미처리 건수 배지는 warning·danger 색. |
 | Theme switch | `.siws-header-end > details.siws-theme` (`/design/siws-theme.js`가 생성) | 헤더 오른쪽, 계정 앞. ☀/☾ 아이콘 + 현재 선택(900px 이하 아이콘만). 라이트 · 다크 · 시스템 설정 따르기, 선택은 `shipyard-theme`에 저장되고 다른 탭·OS 변경을 따른다. 스크립트 색을 쓰는 화면은 `siws-themechange` 이벤트를 받는다. |
 | Session | `.siws-session`, `.siws-session-action`, `.siws-account-panel` | 로그인 전 `로그인` 링크, 로그인 후 이름 + 펼침 메뉴. 로그아웃은 패널 안 위험 색 버튼. |

@@ -233,7 +233,7 @@ def harness():
         if i < len(steps) - 1:
             s.arrow([(x + 170, 156), (x + 186, 156)], MUTED)
     s.zone(28, 232, 924, 112, "보안 가드레일", C["net"])
-    guards = ["샌드박스 실행", ".env · ~/.ssh 읽기 차단", "비밀은 .gitignore", "개인 접속 정보 문서 제외",
+    guards = ["샌드박스 실행", "도구별 접근 규칙", "비밀 경로·형식 검사", "개인 접속 정보 문서 제외",
               "실제 DB 대신 임시 SQLite 테스트", "공용 상태는 끝나면 원복"]
     x, y = 46, 270
     for g in guards:
