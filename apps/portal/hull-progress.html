@@ -41,6 +41,9 @@ h1, h2, h3, p { margin: 0; }
 .rail-head { display: flex; align-items: end; justify-content: space-between; gap: var(--siws-space-3); margin: var(--siws-space-6) 0 var(--siws-space-3); }
 .rail-head h2, .card-head h2 { font-size: var(--siws-text-lg); }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(212px, 1fr); gap: var(--siws-space-3); overflow-x: auto; padding: 2px 2px var(--siws-space-3); scroll-snap-type: x proximity; }
+.rail { cursor: grab; }
+.rail[data-dragging] { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.rail[data-dragging] .hull { cursor: grabbing; }
 .hull { display: grid; grid-template-columns: auto 1fr; gap: var(--siws-space-1) var(--siws-space-3); align-items: center; min-height: var(--siws-touch-target);
   padding: var(--siws-space-3); text-align: left; color: inherit; font: inherit; cursor: pointer; scroll-snap-align: start;
   border: 1px solid var(--siws-line); border-radius: var(--siws-radius-lg); background: var(--siws-bg-surface); box-shadow: var(--siws-shadow-xs);
@@ -163,10 +166,25 @@ h1, h2, h3, p { margin: 0; }
   <a class="brand" href="/"><span class="hoon-lockup" role="img" aria-label="Hoon Heavy Industries"><span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt="" width="42" height="42"><b>oon</b></span><span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span></span></a>
 <nav class="siws-nav" aria-label="SIWS 화면 이동">
   <a href="/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></svg><span>포털 홈</span></a>
-  <a href="/control"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산 관제</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-production"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg><span>생산</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-production" role="group" aria-label="생산">
+      <a href="/control">생산 관제</a>
+      <a aria-current="page" href="/hull-progress/">호선 진척</a>
+      <a href="/whatif">지연 시뮬레이션</a>
+      <a href="/work">우리 팀 작업</a>
+    </div>
+  </div>
   <a href="/erp/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h8"/></svg><span>생산관리 ERP</span></a>
+  <div class="siws-nav-group">
+    <button class="siws-nav-trigger" type="button" aria-expanded="false" aria-controls="siws-nav-equipment"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-5"/><path d="M3 21h18"/></svg><span>설비</span><svg class="siws-nav-caret" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="siws-nav-menu" id="siws-nav-equipment" role="group" aria-label="설비">
+      <a href="/equipment/">장비 모니터링</a>
+      <a href="/equipment/alerts">설비 이상 알림</a>
+    </div>
+  </div>
   <a href="/twin/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9 8-4.5M12 12 4 7.5M12 12v9"/></svg><span>디지털 트윈</span></a>
-  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
+  <a href="/shuttle/"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 18v3m10-3v3M8 15h.01M16 15h.01"/></svg><span>야드 셔틀</span></a>
 </nav>
   <div class="siws-session"><a class="siws-session-action" id="session" href="/">로그인</a></div>
 </header>
@@ -604,6 +622,35 @@ async function load() {
     refresh.disabled = false;
   }
 }
+// Mouse drag scrolls the hull rail sideways; a drag never counts as a card click. Touch keeps native scrolling.
+(() => {
+  const rail = get('rail');
+  let drag = null;
+  rail.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    drag = {x: event.clientX, left: rail.scrollLeft, moved: false, id: event.pointerId};
+  });
+  rail.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 5) return;
+    if (!drag.moved) { drag.moved = true; rail.dataset.dragging = ''; rail.setPointerCapture(drag.id); }
+    rail.scrollLeft = drag.left - dx;
+  });
+  const end = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (drag.moved) {
+      delete rail.dataset.dragging;
+      // Swallow the click that follows the release so the card under the pointer is not selected.
+      const swallow = click => { click.stopPropagation(); click.preventDefault(); };
+      rail.addEventListener('click', swallow, {capture: true, once: true});
+      setTimeout(() => { rail.removeEventListener('click', swallow, {capture: true}); drag = null; });
+    } else drag = null;
+  };
+  rail.addEventListener('pointerup', end);
+  rail.addEventListener('pointercancel', end);
+  rail.addEventListener('dragstart', event => event.preventDefault());
+})();
 get('refresh').addEventListener('click', load);
 load();
 </script>
