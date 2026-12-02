@@ -26,7 +26,7 @@
 | **우리 팀 작업** `/work` | 협력사 담당자가 오늘 작업·변경 확인·실적 보고를 모바일에서 처리합니다. `work.html`의 작업 카드는 ERP의 업체별 배정 범위를 따릅니다. `fieldwork.py`가 계정 연결, 작업 배정, 변경 확인, 회신 이력을 관리합니다. | [협력사 화면 GIF](docs/media/portal/subcontractor-work.gif) |
 | **호선 진척 3D** `/hull-progress/` | 호선 카드로 대상 선박을 고르고, 탑재 완료 블록과 반투명 미탑재 블록을 돌려 봅니다. `hull_progress_dashboard.py`가 공수·검사 실적을 집계하고 `hull_models.py`가 Unity의 OBJ를 전송합니다. `hull-progress.html`은 형상이 없는 호선에 목록을 제공합니다. | [호선 3D GIF](docs/media/portal/hull-progress-3d.gif) |
 | **설비 이상 알림** `/equipment/alerts` | 정격하중 초과·비정상 선회와 속도·신호 끊김을 한 목록에서 보고, 상세에서 계측 근거와 NCR 초안을 엽니다. `equipment_alerts.py`가 감지·확인·해제·NCR 연계를, `equipment-alerts.html`이 목록과 상세를 맡습니다. | [훈련 알림 GIF](docs/media/portal/equipment-alerts.gif) |
-| **트윈 3인칭 보행** `/twin/` | 걸어보기 시작점을 고를 때 지면 보정 여부를 표시합니다. 바다 클릭을 안벽 보행으로 보정하던 경로를 막고, 사원 프리셋에 안전모·반사 조끼·장갑·작업화를 추가했습니다. 시작점은 `WalkStartPicker.cs`, 이동과 카메라는 `YardWalking.cs`·`OrbitCameraRig.cs`, 캐릭터는 `JoseonFigure.cs`에서 개선했습니다. | [보행 검증 기록](docs/handoffs/twin-walk-presets.md) |
+| **트윈 3인칭 보행** `/twin/` | 걸어보기 시작점을 고를 때 지면 보정 여부를 표시합니다. 바다 클릭을 안벽 보행으로 보정하던 경로를 막고, 사원 프리셋에 안전모·반사 조끼·장갑·작업화를 추가했습니다. 시작점은 `WalkStartPicker.cs`, 이동과 카메라는 `YardWalking.cs`·`OrbitCameraRig.cs`, 캐릭터는 `JoseonFigure.cs`에서 개선했습니다. | [사원 보행 GIF](docs/media/twin/walk-worker-polish.gif) |
 
 [포털 화면별 상세](docs/apps/portal.md) · [기능 통합 검증](docs/handoffs/feature-integration-2026-12-02.md) · [트윈 보행 검증](docs/handoffs/twin-walk-presets.md)
 
