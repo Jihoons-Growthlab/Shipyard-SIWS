@@ -815,6 +815,21 @@ class ShipYardTest(unittest.TestCase):
         self.assertIn('change_password', audit)
         self.assertNotIn('prod-pass', audit)
 
+    def test_hull_progress_dashboard_http_access(self):
+        route = 'hull_progress_dashboard'
+        self.api(route, expected=401, token='')
+        self.api('user_groups', {'id': 'LIMITED', 'name': '일부 조회', 'description': ''})
+        self.api('group_permissions_bulk', {'group_id': 'LIMITED', 'permissions': {
+            '물량·공수 진척': {'read': True},
+        }})
+        self.api('accounts', {'id': 'limited', 'name': '일부 조회', 'group_id': 'LIMITED', 'password': 'limited-pass-1'})
+        self.api(route, expected=403, token=self.login('limited', 'limited-pass-1'))
+        result = self.api(route)
+        self.assertRegex(result['as_of'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertTrue(result['hulls'])
+        self.assertIn('delayed_blocks', result['hulls'][0])
+        self.assertGreaterEqual(self.request('/api/' + route, {}, expected=None), 400)
+
     def test_group_menu_permissions(self):
         self.api('user_groups', {'id': 'SUB', 'name': '협력사', 'description': ''})
         self.api('accounts', {'id': 'sub1', 'name': '협력사 반장', 'group_id': 'SUB', 'password': 'sub-pass-1'})
