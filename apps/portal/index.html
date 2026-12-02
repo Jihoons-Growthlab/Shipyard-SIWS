@@ -594,6 +594,8 @@ async function configure() {
     image:'/yard-shuttle.jpg',url:'/shuttle/'});
   offer(!company, {title:'장비 모니터링',description:'조선소 지도 · 크레인 · 중장비 · 차량 위치와 수신 로그',
     icon:'◈', image:'/equipment-monitoring.jpg', url:'/equipment/'});
+  offer(!company, {title:'설비 이상 알림',description:'정격하중 초과 · 비정상 선회·속도 · 신호 끊김 · NCR 초안',
+    icon:'⚠', image:'/equipment-monitoring.jpg', url:'/equipment/alerts'});
   el('apps-note').hidden = !user || !hidden.length;
   el('apps-note').textContent = `이 계정의 권한으로 쓸 수 없는 화면 ${hidden.length}개(${hidden.join(', ')})는 표시하지 않았습니다.`;
   if (company) return;

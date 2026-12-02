@@ -3,10 +3,15 @@ import sqlite3
 import unittest
 
 import app
+import fieldwork
 import hull_progress_dashboard as dashboard
 
 
 class HullProgressDashboardTest(unittest.TestCase):
+    def test_subcontractor_accounts_cannot_read_every_hull(self):
+        # Subcontractor routes are cut to fieldwork.CONTRACTOR_ROUTES; the all-hull totals must stay outside them.
+        self.assertFalse(dashboard.REQUIRED_ROUTES <= fieldwork.CONTRACTOR_ROUTES)
+
     def setUp(self):
         self.db = sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)

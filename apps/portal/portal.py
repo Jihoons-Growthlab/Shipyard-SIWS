@@ -9,6 +9,7 @@ from email.utils import formatdate, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import equipment_alerts
 from equipment_feed import ASSETS, CRANE_ROUTES, EquipmentFeed
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +30,8 @@ WEB_TYPES = {'.html':'text/html; charset=utf-8', '.js':'application/javascript',
              '.data':'application/octet-stream', '.json':'application/json', '.css':'text/css', '.png':'image/png',
              '.ico':'image/x-icon', '.svg':'image/svg+xml', '.jpg':'image/jpeg'}
 UPSTREAM = urlsplit(ERP_URL)
+# Equipment alert centre (apps/portal/equipment_alerts.py): rules over the feed, alerts, NCR drafts, drills.
+ALERTS = equipment_alerts.install(EQUIPMENT_FEED, ERP_URL)
 ASSISTANT_PORT = int(os.getenv('SIWS_ASSISTANT_PORT', '8787'))
 DOWNLOAD = os.getenv('SHIPYARD_UNITY_DOWNLOAD_URL', '')
 if any(url and urlsplit(url).scheme != 'https' for url in (DOWNLOAD,TWIN_URL)):
@@ -215,6 +218,8 @@ class Portal(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():
             return self.send(403, {'message':'지정된 로컬 주소에서 접속하세요.'})
+        if equipment_alerts.handle_get(self, ALERTS):
+            return
         if self.path in ('/assistant/health', '/assistant/widget.js'):
             return self.proxy_assistant(self.path)
         if self.path == '/':
@@ -304,6 +309,8 @@ class Portal(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host() or self.headers.get('Origin') != f"http://{self.headers.get('Host')}":
             return self.send(403, {'message':'대시보드에서 요청하세요.'})
+        if equipment_alerts.handle_post(self, ALERTS):
+            return
         if self.path in ('/equipment/collection/start', '/equipment/collection/stop'):
             return self.equipment_collection(self.path.endswith('/start'))
         if self.path == '/assistant/chat' or self.path.startswith('/api/'):
@@ -343,8 +350,10 @@ if __name__ == '__main__':
     servers = [ThreadingHTTPServer((host, PORT), Portal) for host in BIND_HOSTS]
     stop_collector = threading.Event()
     collector = threading.Thread(target=EQUIPMENT_FEED.run, args=(stop_collector,), daemon=True)
+    detector = threading.Thread(target=ALERTS.run, args=(stop_collector,), daemon=True)
     try:
         collector.start()
+        detector.start()
         for server in servers:
             print(f'http://{server.server_address[0]}:{server.server_port}', flush=True)
         for server in servers[1:]:
