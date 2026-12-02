@@ -152,6 +152,7 @@ class HullBlocksTest(unittest.TestCase):
         self.assertEqual(building['stages'][0], {'stage': '소조립', 'planned_mh': 10, 'forecast': '2026-11-01',
                                                  'actual': None, 'actual_mh': 7, 'progress_pct': 60})
         self.assertEqual(by_id['done']['box'], [0, 10, -5, 5, 0, 3])
+        self.assertEqual(by_id['done']['cog'], [0, 0, 0])
         self.assertEqual(by_id['done']['zone'], '화물창')
         self.assertNotIn('box', by_id['unplanned'])
 
@@ -159,6 +160,7 @@ class HullBlocksTest(unittest.TestCase):
         self.add('one')
         block = self.read(dashboard.REQUIRED_ROUTES)['blocks'][0]
         self.assertNotIn('box', block)
+        self.assertNotIn('cog', block)
         self.assertNotIn('zone', block)
         self.assertFalse(self.read(dashboard.REQUIRED_ROUTES)['geometry'])
 

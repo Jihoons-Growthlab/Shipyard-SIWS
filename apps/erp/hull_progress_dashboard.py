@@ -68,7 +68,7 @@ WITH inspections AS (
     WHERE erect_day <= ?
 )
 SELECT b.id AS block, p.baseline, p.forecast, i.erect_day, i.inspection,
-       g.x_min, g.x_max, g.y_min, g.y_max, g.z_min, g.z_max,
+       g.x_min, g.x_max, g.y_min, g.y_max, g.z_min, g.z_max, g.cog_x, g.cog_y, g.cog_z,
        d.zone, d.assembly, d.weight_t
 FROM blocks b
 LEFT JOIN erection_plans p ON p.block = b.id
@@ -131,6 +131,7 @@ def read_hull(db, granted_routes, hull, *, as_of=None):
         item['status'] = status(item, day)
         if geometry and row['x_min'] is not None:
             item['box'] = [row[key] for key in BOX]
+            item['cog'] = [row['cog_x'], row['cog_y'], row['cog_z']]
         if details and row['zone'] is not None:
             item.update(zone=row['zone'], assembly=row['assembly'], weight_t=row['weight_t'])
         blocks.append(item)

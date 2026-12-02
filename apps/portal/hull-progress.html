@@ -75,24 +75,14 @@ h1, h2, h3, p { margin: 0; }
 .legend button:hover { background: var(--siws-dark-surface); }
 .legend button[aria-pressed="false"] { opacity: .45; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
-.legend button[data-state="planned"] i, .legend button[data-state="building"] i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+.legend button[data-state="pending"] i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
 .panel-view { top: var(--siws-space-4); right: var(--siws-space-4); display: flex; gap: var(--siws-space-1); padding: var(--siws-space-1); }
 .panel-view button { min-width: var(--siws-touch-target); min-height: 36px; padding: 0 var(--siws-space-2); border: 0; border-radius: var(--siws-radius-md);
   background: transparent; color: var(--siws-dark-text); font: var(--siws-weight-medium) var(--siws-text-xs) var(--siws-font-sans); cursor: pointer; }
 .panel-view button:hover, .panel-view button[aria-pressed="true"] { background: var(--siws-dark-surface); }
-.timeline { left: var(--siws-space-4); right: var(--siws-space-4); bottom: var(--siws-space-4); display: grid; grid-template-columns: auto 1fr auto; gap: var(--siws-space-3); align-items: center; }
-.play { width: var(--siws-touch-target); height: var(--siws-touch-target); border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
-  background: var(--siws-action); color: var(--siws-text-inverse); transition: background-color var(--siws-dur-fast) var(--siws-ease-standard); }
-.play:hover { background: var(--siws-action-hover); }
-.play:focus-visible, .timeline input:focus-visible, .legend button:focus-visible, .panel-view button:focus-visible { outline: 2px solid var(--siws-focus); outline-offset: 2px; }
-.play svg { width: 20px; height: 20px; }
-.track-wrap { position: relative; }
-.timeline input { width: 100%; accent-color: var(--siws-action); }
-.today-tick { position: absolute; top: -14px; translate: -50% 0; font-size: var(--siws-text-2xs); color: var(--siws-dark-text-dim); pointer-events: none; white-space: nowrap; }
-.today-tick::after { content: ""; display: block; width: 2px; height: 8px; margin: 1px auto 0; background: var(--siws-dark-accent); }
-.date { min-width: 118px; text-align: right; }
-.date strong { display: block; font-size: var(--siws-text-md); font-variant-numeric: tabular-nums; }
-.date span { font-size: var(--siws-text-2xs); color: var(--siws-dark-text-dim); }
+.model-status { left: var(--siws-space-4); bottom: var(--siws-space-4); margin: 0; padding: var(--siws-space-2) var(--siws-space-3); font-size: var(--siws-text-xs); }
+.model-status[hidden] { display: none; }
+.legend button:focus-visible, .panel-view button:focus-visible { outline: 2px solid var(--siws-focus); outline-offset: 2px; }
 .detail { top: 96px; right: var(--siws-space-4); width: min(320px, calc(100% - 32px)); max-height: calc(100% - 200px); overflow: auto;
   animation: siws-rise-in var(--siws-dur-base) var(--siws-ease-out); }
 .detail[hidden] { display: none; }
@@ -113,7 +103,7 @@ h1, h2, h3, p { margin: 0; }
 .stage-note[hidden] { display: none; }
 
 /* Fallback when there is no 3D geometry or WebGL: block tiles in erection order */
-.tiles { position: absolute; inset: 120px var(--siws-space-4) 96px; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); align-content: start; gap: 6px; overflow: auto; }
+.tiles { position: absolute; inset: 120px var(--siws-space-4) 72px; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); align-content: start; gap: 6px; overflow: auto; }
 .tiles[hidden] { display: none; }
 .tiles button { min-height: 44px; border-radius: var(--siws-radius-sm); border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--siws-dark-text);
   font: var(--siws-text-2xs) var(--siws-font-mono); cursor: pointer; animation: siws-fade-in var(--siws-dur-base) var(--siws-ease-out) both; }
@@ -149,10 +139,9 @@ h1, h2, h3, p { margin: 0; }
   .hero h1 { font-size: var(--siws-text-2xl); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stage { height: 72vh; border-radius: var(--siws-radius-lg); }
-  .panel-view { top: auto; bottom: 132px; right: var(--siws-space-3); }
+  .panel-view { top: auto; bottom: var(--siws-space-3); right: var(--siws-space-3); }
   .panel-title { left: var(--siws-space-3); top: var(--siws-space-3); }
-  .timeline { left: var(--siws-space-3); right: var(--siws-space-3); bottom: var(--siws-space-3); grid-template-columns: auto 1fr; }
-  .date { grid-column: 1 / -1; grid-row: 1; text-align: left; display: flex; gap: var(--siws-space-2); align-items: baseline; }
+  .model-status { left: var(--siws-space-3); bottom: var(--siws-space-3); max-width: 45%; }
   .detail { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 60%; border-radius: var(--siws-radius-xl) var(--siws-radius-xl) 0 0; z-index: var(--siws-z-drawer); }
   .flow li { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
   .card-head { flex-wrap: wrap; }
@@ -188,7 +177,7 @@ h1, h2, h3, p { margin: 0; }
     <div class="wrap">
       <span class="eyebrow">Hull Progress · <span id="as-of">기준일 확인 중</span></span>
       <h1 id="page-title">호선 진척 대시보드</h1>
-      <p class="lede">블록이 실제로 쌓인 모습으로 호선별 탑재 진척을 봅니다. 재생하면 탑재 실적과 남은 계획이 날짜순으로 올라갑니다.</p>
+      <p class="lede">디지털 트윈의 블록 모델로 호선을 그립니다. 탑재가 끝난 블록은 도장색 그대로, 아직 올라가지 않은 블록은 반투명으로 보여 배가 어디까지 완성됐는지 한눈에 봅니다.</p>
       <div class="kpis" id="kpis" aria-live="polite">
         <div class="kpi" data-tone="done"><span>전체 탑재 진척률</span><strong data-kpi="erection">—</strong><small data-kpi-note="erection"></small></div>
         <div class="kpi"><span>공수 실적 / 계획</span><strong data-kpi="hours">—</strong><small data-kpi-note="hours"></small></div>
@@ -221,13 +210,7 @@ h1, h2, h3, p { margin: 0; }
           <button type="button" data-view="top" aria-pressed="false">평면</button>
         </div>
         <aside class="siws-floating siws-floating--dark detail" id="detail" hidden aria-live="polite"></aside>
-        <div class="siws-floating siws-floating--dark timeline">
-          <button class="play" id="play" type="button" aria-label="탑재 순서 재생">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg>
-          </button>
-          <div class="track-wrap"><input id="day" type="range" min="0" max="0" value="0" step="1" aria-label="기준 날짜"><span class="today-tick" id="today-tick">오늘</span></div>
-          <div class="date"><strong id="day-label">—</strong><span id="day-count"></span></div>
-        </div>
+        <p class="siws-floating siws-floating--dark model-status" id="model-status" role="status" hidden></p>
         <div class="siws-tooltip tip" id="tip" hidden></div>
       </section>
 
@@ -255,14 +238,15 @@ const get = id => document.getElementById(id);
 const format = new Intl.NumberFormat('ko-KR');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const STAGE_ORDER = ['절단·가공', '소조립', '중조립', '대조립', '선행탑재(PE)', '탑재'];
+// Two looks in the 3D view: erected (full paint) and not yet erected (faint). Detail keeps the ERP status.
 const STATES = {
   done: {label: '탑재 완료', token: '--siws-done'},
-  late: {label: '지연', token: '--siws-late'},
-  scheduled: {label: '계획상 탑재', token: '--siws-forecast'},
-  building: {label: '제작 중', token: '--siws-info-solid'},
-  planned: {label: '예정', token: '--siws-plan'},
+  pending: {label: '미완성', token: '--siws-plan'},
 };
-const DAY = 86400000;
+const STATUS = {
+  done: ['탑재 완료', 'success'], late: ['지연', 'danger'], building: ['제작 중', 'info'],
+  planned: ['예정', 'neutral'], unplanned: ['탑재 계획 없음', 'neutral'],
+};
 const token = (() => { try { return sessionStorage.getItem('shipyard-token') || ''; } catch { return ''; } })();
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const node = (tag, text, className) => {
@@ -271,8 +255,6 @@ const node = (tag, text, className) => {
   if (className) el.className = className;
   return el;
 };
-const toDay = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / DAY);
-const fromDay = n => new Date(n * DAY).toISOString().slice(0, 10);
 const shortName = hull => (hull.name || '').replace(hull.hull, '').replace(/^\s*·\s*/, '') || hull.hull;
 
 let fleet = null, current = null, view = null, viewLoading = null;
@@ -406,15 +388,7 @@ function firstHull(hulls) {
   return (active[0] || [...hulls].sort((a, b) => b.planned_blocks - a.planned_blocks)[0])?.hull;
 }
 
-// Status of a block on a chosen day: what had been erected, what was overdue, what was due by then.
-function stateOn(block, day, today) {
-  const erected = block.erect_day && block.inspection === '합격' ? toDay(block.erect_day) : null;
-  if (erected !== null && erected <= day) return 'done';
-  const due = block.forecast ? toDay(block.forecast) : null;
-  if (due !== null && due < Math.min(day, today + 1) && due < today) return 'late';
-  if (due !== null && due <= day && day > today) return 'scheduled';
-  return block.status === 'building' ? 'building' : 'planned';
-}
+const stateOf = block => (block.status === 'done' ? 'done' : 'pending');
 
 function renderFlow(detail) {
   const totals = new Map();
@@ -444,12 +418,11 @@ function renderFlow(detail) {
   if (!names.length) get('flow').replaceChildren(node('li', '공정 단계 계획이 없습니다.', 'muted'));
 }
 
-function legendCounts(detail, day, today) {
-  const counts = Object.fromEntries(Object.keys(STATES).map(k => [k, 0]));
-  for (const block of detail.blocks) counts[stateOn(block, day, today)]++;
+function legendCounts(detail) {
+  const counts = {done: 0, pending: 0};
+  for (const block of detail.blocks) counts[stateOf(block)]++;
   const list = document.createDocumentFragment();
   for (const [key, meta] of Object.entries(STATES)) {
-    if (!counts[key] && key === 'scheduled') continue;
     const li = node('li');
     const button = node('button', null);
     button.type = 'button';
@@ -472,11 +445,11 @@ function legendCounts(detail, day, today) {
 function showDetail(block) {
   const panel = get('detail');
   if (!block) { panel.hidden = true; view?.highlight(null); return; }
-  const state = stateOn(block, timeline.day, timeline.today);
+  const [label, tone] = STATUS[block.status] || STATUS.planned;
   const head = node('header');
   const title = node('div');
-  const badge = node('span', STATES[state].label, 'siws-badge');
-  badge.dataset.tone = {done: 'success', late: 'danger', scheduled: 'warning', building: 'info', planned: 'neutral'}[state];
+  const badge = node('span', label, 'siws-badge');
+  badge.dataset.tone = tone;
   title.append(node('h3', block.block), badge);
   const close = Object.assign(node('button', '×', 'close'), {type: 'button', ariaLabel: '닫기'});
   close.addEventListener('click', () => showDetail(null));
@@ -502,70 +475,19 @@ function showDetail(block) {
   view?.highlight(block.block);
 }
 
-// Timeline: a day slider from the first plan or erection to the last forecast, today marked.
-const timeline = {day: 0, today: 0, min: 0, max: 0, playing: false, frame: 0};
-function setupTimeline(detail, today) {
-  const days = detail.blocks.flatMap(b => [b.forecast, b.erect_day].filter(Boolean)).map(toDay);
-  timeline.today = toDay(today);
-  timeline.min = (days.length ? Math.min(...days) : timeline.today) - 3;
-  timeline.max = Math.max(timeline.today, ...(days.length ? days : [timeline.today])) + 3;
-  const input = get('day');
-  input.min = timeline.min; input.max = timeline.max;
-  const tick = get('today-tick');
-  tick.style.left = (100 * (timeline.today - timeline.min) / Math.max(1, timeline.max - timeline.min)) + '%';
-  setDay(timeline.today, false);
-}
-function setDay(day, animate) {
-  timeline.day = Math.max(timeline.min, Math.min(timeline.max, Math.round(day)));
-  get('day').value = timeline.day;
-  get('day-label').textContent = fromDay(timeline.day);
-  const offset = timeline.day - timeline.today;
-  get('day-count').textContent = offset === 0 ? '오늘' : offset < 0 ? `${-offset}일 전` : `${offset}일 뒤 (계획)`;
-  if (current) {
-    legendCounts(current, timeline.day, timeline.today);
-    view?.update(current.blocks.map(b => stateOn(b, timeline.day, timeline.today)), animate);
-    renderTiles();
-  }
-}
-function stop() {
-  timeline.playing = false;
-  cancelAnimationFrame(timeline.frame);
-  get('play-icon').setAttribute('d', 'M8 5v14l11-7z');
-  get('play').setAttribute('aria-label', '탑재 순서 재생');
-}
-function play() {
-  if (timeline.playing) return stop();
-  if (timeline.day >= timeline.max) setDay(timeline.min, false);
-  timeline.playing = true;
-  get('play-icon').setAttribute('d', 'M7 5h4v14H7zM13 5h4v14h-4z');
-  get('play').setAttribute('aria-label', '재생 멈춤');
-  const span = timeline.max - timeline.min, length = Math.min(12000, Math.max(5000, span * 90));
-  const from = timeline.day, start = performance.now();
-  const step = now => {
-    if (!timeline.playing) return;
-    const t = Math.min(1, (now - start) / (length * (timeline.max - from) / span));
-    const day = from + (timeline.max - from) * t;
-    if (Math.round(day) !== timeline.day) setDay(day, true);
-    if (t < 1) timeline.frame = requestAnimationFrame(step); else stop();
-  };
-  timeline.frame = requestAnimationFrame(step);
-}
-get('play').addEventListener('click', play);
-get('day').addEventListener('input', event => { stop(); setDay(Number(event.target.value), false); });
-
 // Fallback view: tiles in erection order, coloured by state.
 function renderTiles() {
   const tiles = get('tiles');
   if (tiles.hidden || !current) return;
   const frag = document.createDocumentFragment();
   current.blocks.forEach(block => {
-    const state = stateOn(block, timeline.day, timeline.today);
+    const state = stateOf(block);
     if (hidden.has(state)) return;
     const tile = node('button', block.block.replace(current.hull + '-', ''));
     tile.type = 'button';
     tile.style.setProperty('--c', `var(${STATES[state].token})`);
-    if (state === 'planned' || state === 'building') tile.dataset.ghost = '';
-    tile.title = `${block.block} · ${STATES[state].label}`;
+    if (state === 'pending') tile.dataset.ghost = '';
+    tile.title = `${block.block} · ${(STATUS[block.status] || STATUS.planned)[0]}`;
     tile.addEventListener('click', () => showDetail(block));
     frag.append(tile);
   });
@@ -583,7 +505,7 @@ async function ensureView() {
       const tip = get('tip');
       if (!id) { tip.hidden = true; return; }
       const block = current?.blocks.find(b => b.block === id);
-      tip.textContent = block ? `${block.block} · ${STATES[stateOn(block, timeline.day, timeline.today)].label}` : id;
+      tip.textContent = block ? `${block.block} · ${(STATUS[block.status] || STATUS.planned)[0]}` : id;
       tip.style.left = (x + 14) + 'px'; tip.style.top = (y + 14) + 'px';
       tip.hidden = false;
     },
@@ -595,7 +517,6 @@ async function ensureView() {
 let request = 0;
 async function selectHull(hull) {
   if (!hull) return;
-  stop();
   const ticket = ++request;
   document.querySelectorAll('#rail .hull').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.hull === hull)));
   document.querySelectorAll('#rows tr').forEach(row => row.setAttribute('aria-selected', String(row.dataset.hull === hull)));
@@ -618,7 +539,8 @@ async function selectHull(hull) {
   current = detail;
   history.replaceState(null, '', '?hull=' + encodeURIComponent(hull));
   const boxed = detail.blocks.filter(b => b.box).length;
-  get('hull-sub').textContent = `${summary ? shortName(summary) : ''} · 블록 ${detail.blocks.length}개`;
+  const late = detail.blocks.filter(b => b.status === 'late').length;
+  get('hull-sub').textContent = `${summary ? shortName(summary) : ''} · 블록 ${detail.blocks.length}개` + (late ? ` · 지연 ${late}` : '');
   renderFlow(detail);
   let three = null;
   if (boxed) {
@@ -635,9 +557,21 @@ async function selectHull(hull) {
   } else if (!three) {
     get('hull-sub').textContent += boxed ? ' · 3D를 열 수 없어 목록으로 표시' : ' · 블록 형상이 없어 목록으로 표시';
   }
-  if (three) three.load(detail.blocks.filter(b => b.box).map(b => ({id: b.block, box: b.box})), detail.blocks.map(b => b.block));
-  setupTimeline(detail, detail.as_of);
-  view?.applyFilter(hidden);
+  legendCounts(detail);
+  renderTiles();
+  const note = get('model-status');
+  note.hidden = true;
+  if (three) {
+    const shown = detail.blocks.filter(b => b.box);
+    note.textContent = '디지털 트윈 블록 모델을 불러오는 중입니다.';
+    note.hidden = false;
+    const loading = three.load(hull, shown.map(b => ({id: b.block, box: b.box, cog: b.cog})), shown.map(stateOf));
+    three.applyFilter(hidden);
+    const placed = await loading;
+    if (ticket !== request) return;
+    note.textContent = placed ? `트윈 모델 ${placed}/${shown.length}개` : '트윈 모델이 없어 블록 범위 상자로 표시합니다.';
+    if (placed === shown.length) note.hidden = true;
+  }
 }
 
 document.querySelectorAll('.panel-view button').forEach(button => button.addEventListener('click', () => {
@@ -646,7 +580,6 @@ document.querySelectorAll('.panel-view button').forEach(button => button.addEven
 }));
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') showDetail(null);
-  if (event.key === ' ' && event.target === get('day')) { event.preventDefault(); play(); }
 });
 // Theme switch: the scene re-reads its colours from the tokens.
 new MutationObserver(() => view?.recolor()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});

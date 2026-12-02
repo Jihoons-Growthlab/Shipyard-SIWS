@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import equipment_alerts
+import hull_models
 from equipment_feed import ASSETS, CRANE_ROUTES, EquipmentFeed
 
 ROOT = Path(__file__).resolve().parent
@@ -46,6 +47,21 @@ class Portal(BaseHTTPRequestHandler):
         self.send_header('Content-Type', content_type if content_type.startswith('image/') else content_type + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def hull_models(self, hull):
+        # Twin block models are illustrative static assets (also shipped in the /twin/ WebGL build): no login.
+        body = hull_models.bundle(hull)
+        if body is None:
+            return self.send(404, {'message':'이 호선의 3D 모델이 없습니다.'})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'private, max-age=600')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
@@ -258,6 +274,8 @@ class Portal(BaseHTTPRequestHandler):
             return self.send(200, (ROOT / 'hull-progress.html').read_bytes(), 'text/html')
         if self.path == '/hull-progress/scene.js':
             return self.send(200, (ROOT / 'hull-progress-scene.js').read_bytes(), 'text/javascript')
+        if urlsplit(self.path).path.startswith(hull_models.ROUTE):
+            return self.hull_models(urlsplit(self.path).path[len(hull_models.ROUTE):])
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/whatif', '/whatif/'):
