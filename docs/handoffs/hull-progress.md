@@ -35,4 +35,4 @@ API 주소는 `GET /api/hull_progress_dashboard`다. 응답은 `{as_of, hulls}`�
 - API: `GET /api/hull_progress_dashboard?hull=<호선>` → `{as_of, hull, name, geometry, blocks[]}`. 블록마다 `status`(done·late·building·planned·unplanned), 계획·검사, 공정 단계 공수, 권한이 있으면 `box`(`block_geometry`)와 구역·조립·중량(`block_details`). SQL 3번 고정(테스트로 확인).
 - 날짜 슬라이더의 블록 상태는 화면에서 계산한다: 그날까지 합격한 블록은 완료, 오늘 이전 예정일을 넘긴 미완료는 지연, 미래 날짜에서 예정일이 지난 블록은 계획상 탑재.
 - 검증: ERP 119건, 디자인 검사, 실제 데이터 사본(원격 DB 읽기 전용 복사)과 임시 관리자 계정으로 헤드리스 Chrome 1440px·390px·다크, 재생·블록 선택·시점 전환·형상 없는 호선(SN2037) 확인. 실제 계정 로그인과 실기기(iPhone Safari)의 WebGL 성능은 확인하지 않았다.
-- 남은 항목: 블록 상자는 ERP 추정 형상이라 선형이 상자 모양이다. `model_asset`(OBJ)을 쓰면 실제 블록 모양을 그릴 수 있지만 호선당 수십 MB라 이번에는 넣지 않았다.
+- 남은 항목: 블록 상자는 ERP 추정 형상이라 선형이 상자 모양이다. `model_asset`(OBJ)을 쓰면 실제 블록 모양을 그릴 수 있지만, OBJ는 `apps/twin/data/models`에 SN2040·SN2046 두 호선만 있고 SN2040 하나가 19MB라 이번에는 넣지 않았다.
