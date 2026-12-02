@@ -1,0 +1,63 @@
+#!/bin/sh
+# Launch a single review in Herdr, from the implementation worktree.
+set -eu
+
+usage() {
+    printf '%s\n' 'Usage: sh tools/herdr-review {claude|codex} "review scope and checks already run"'
+}
+
+if [ "${1:-}" = "--help" ]; then
+    usage
+    exit 0
+fi
+if [ "$#" -ne 2 ] || [ -z "${2:-}" ]; then
+    usage >&2
+    exit 2
+fi
+
+reviewer=$1
+scope=$2
+case "$reviewer" in
+    claude|codex) ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+worktree=$(git rev-parse --show-toplevel)
+head=$(git -C "$worktree" rev-parse HEAD)
+agent=$(command -v "$reviewer") || {
+    printf 'Reviewer CLI unavailable: %s\n' "$reviewer" >&2
+    exit 1
+}
+herdr=$(command -v herdr-core || command -v hc) || {
+    printf '%s\n' 'Herdr CLI unavailable. Start Herdr and put herdr-core or hc on PATH.' >&2
+    exit 1
+}
+
+name="siws-review-$reviewer-$$"
+prompt="You are the independent reviewer for one SIWS task. The current directory is the implementation worktree. Its HEAD at dispatch was $head.
+Read the applicable project instructions. Inspect only the requested scope, including relevant staged, unstaged and untracked changes. If the scope specifies a base commit, also inspect the committed changes relative to it. Use read-only inspection. Do not modify files, update Git state, start services, use external tools, or delegate to another agent. Review any checks already reported by the owner without claiming you ran them.
+Return actionable findings in severity order with file and line, impact, and how to verify. If there are none, say so and list any verification gaps. End with a standalone line: SIWS_REVIEW_COMPLETE
+
+Scope and context from the implementation owner:
+$scope"
+
+case "$reviewer" in
+    claude)
+        set -- "$agent" --print --permission-mode plan --tools 'Read,Glob,Grep,Bash' -- "$prompt"
+        ;;
+    codex)
+        set -- "$agent" --ask-for-approval never exec --sandbox read-only --color never -- "$prompt"
+        ;;
+esac
+
+# Use ordinary program mode. The CLI receives the prompt through argv once,
+# irrespective of whether Herdr recognizes an interactive agent.
+launch=$("$herdr" run --json --bg --name "$name" --cwd "$worktree" --no-notify -- /usr/bin/env "$@")
+printf '%s\n\n' "$launch"
+address=$(printf '%s\n' "$launch" | python3 -c 'import json, sys; print(json.load(sys.stdin)["address"])' 2>/dev/null) || address=
+terminal=${address:-$name}
+if [ -n "$address" ]; then
+    printf '%s\n' "앱 미리보기: herdr-app do terminal.peek --terminal $address"
+fi
+printf '%s\n' "앱 셸에서 읽기 전용: hc attach $terminal --observe" \
+    "Wait: $herdr wait $terminal --timeout 30" "Read: $herdr read $terminal --lines 160"

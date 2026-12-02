@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/hoon/Desktop/personal_project/SIWS/.codex/hooks/check.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/check.py\"",
             "timeout": 30
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/hoon/Desktop/personal_project/SIWS/.codex/hooks/check.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/check.py\"",
             "timeout": 30
           }
         ]
