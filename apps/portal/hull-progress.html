@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>호선 진척 대시보드 · SIWS</title>
+<link rel="stylesheet" href="/design/siws.css">
+<script src="/design/siws-theme.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--siws-bg-page); color: var(--siws-text); font: var(--siws-text-base)/1.5 var(--siws-font-sans); }
+main { max-width: 76rem; margin: auto; padding: calc(var(--siws-header-h) + var(--siws-space-6)) var(--siws-space-4) var(--siws-space-8); }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--siws-space-3); margin-bottom: var(--siws-space-5); }
+h1, h2, p { margin: 0; }
+h1 { font-size: var(--siws-text-3xl); }
+h2 { font-size: var(--siws-text-xl); margin-bottom: var(--siws-space-3); }
+.note { color: var(--siws-text-secondary); font-size: var(--siws-text-sm); }
+section { margin-top: var(--siws-space-4); }
+.siws-table-wrap { max-height: 32rem; }
+th, td { white-space: nowrap; }
+.chart { display: grid; gap: var(--siws-space-4); padding: 0; margin: var(--siws-space-5) 0 0; list-style: none; }
+.chart strong { overflow-wrap: anywhere; }
+.series { display: grid; grid-template-columns: 1fr auto; gap: var(--siws-space-1) var(--siws-space-2); align-items: center; margin-top: var(--siws-space-1); }
+.series span { font-size: var(--siws-text-sm); font-variant-numeric: tabular-nums; }
+.track { position: relative; height: var(--siws-space-2); background: var(--siws-bg-muted); border-radius: var(--siws-radius-pill); }
+.fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--siws-plan); }
+.actual .fill { background: var(--siws-done); }
+@media (max-width: 640px) {
+  main { padding-top: calc(var(--siws-header-h) + var(--siws-space-12)); }
+  h1 { font-size: var(--siws-text-2xl); }
+}
+</style>
+</head>
+<body>
+<header class="siws-header">
+  <a class="hoon-lockup" href="/" aria-label="Hoon Heavy Industries">
+    <span class="hoon-word" aria-hidden="true"><img src="/shipyard-icon.png" alt=""> <b>oon</b></span>
+    <span class="hoon-industry" aria-hidden="true">HEAVY INDUSTRIES</span>
+  </a>
+  <nav class="siws-nav" aria-label="주 메뉴">
+    <a href="/">포털 홈</a>
+    <a href="/control">생산 관제</a>
+    <a href="/erp/">생산관리 ERP</a>
+    <a href="/twin/">디지털 트윈</a>
+    <a href="/shuttle/">야드 셔틀</a>
+  </nav>
+  <div class="siws-session"><a class="siws-session-action" id="session" href="/">로그인</a></div>
+</header>
+<main>
+  <div class="heading">
+    <div><h1>호선 진척 대시보드</h1><p class="note" id="as-of">공수 실적과 탑재 일정을 호선별로 확인합니다.</p></div>
+    <button id="refresh" class="siws-btn siws-btn--secondary" type="button">새로고침</button>
+  </div>
+  <p id="status" class="siws-empty" role="status"></p>
+  <div id="results" hidden>
+    <section class="siws-card" aria-labelledby="summary-title">
+      <h2 id="summary-title">호선별 진척</h2>
+      <div class="siws-table-wrap" tabindex="0" role="region" aria-label="호선별 진척 표">
+        <table class="siws-table">
+          <thead><tr><th scope="col">호선</th><th scope="col" class="num">계획 공수</th><th scope="col" class="num">실적 공수</th><th scope="col" class="num">탑재 진척률</th><th scope="col" class="num">지연 블록</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="note">탑재 진척률은 계획 블록 중 최신 검사 합격 비율입니다. 최신 예정일이 지난 미완료 블록을 지연으로 집계합니다.</p>
+    </section>
+    <section class="siws-card" aria-labelledby="chart-title">
+      <h2 id="chart-title">계획·실적 공수 비교</h2>
+      <p class="note" id="chart-scale"></p>
+      <ul class="chart" id="chart"></ul>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const format = new Intl.NumberFormat('ko-KR');
+function element(tag, label, className) {
+  const el = document.createElement(tag);
+  if (label !== undefined) el.textContent = label;
+  if (className) el.className = className;
+  return el;
+}
+function status(message, failure = false) {
+  const el = get('status');
+  el.className = failure ? 'siws-error' : 'siws-empty';
+  el.textContent = message;
+  el.hidden = !message;
+}
+function series(label, value, maximum, actual) {
+  const item = element('div', undefined, actual ? 'series actual' : 'series');
+  const track = element('div', undefined, 'track');
+  track.setAttribute('aria-hidden', 'true');
+  const fill = element('div', undefined, 'fill');
+  fill.style.width = (maximum ? 100 * value / maximum : 0) + '%';
+  track.append(fill);
+  item.append(track, element('span', label + ' ' + format.format(value) + ' MH'));
+  return item;
+}
+function render(data) {
+  const rows = document.createDocumentFragment();
+  const chart = document.createDocumentFragment();
+  const maximum = data.hulls.reduce((max, hull) => Math.max(max, hull.planned_mh, hull.actual_mh), 0);
+  for (const hull of data.hulls) {
+    const title = hull.name === hull.hull ? hull.hull : hull.hull + ' · ' + hull.name;
+    const row = element('tr');
+    const heading = element('th', title);
+    heading.scope = 'row';
+    const progress = hull.planned_blocks
+      ? format.format(hull.erection_progress_pct) + '% (' + hull.completed_blocks + '/' + hull.planned_blocks + ')'
+      : '—';
+    const delay = element('td', undefined, 'num');
+    const badge = element('span', format.format(hull.delayed_blocks) + '개', 'siws-badge');
+    badge.dataset.tone = hull.delayed_blocks ? 'danger' : 'neutral';
+    delay.append(badge);
+    row.append(heading, element('td', format.format(hull.planned_mh) + ' MH', 'num'),
+      element('td', format.format(hull.actual_mh) + ' MH', 'num'), element('td', progress, 'num'), delay);
+    rows.append(row);
+    const item = element('li');
+    item.append(element('strong', title), series('계획', hull.planned_mh, maximum, false),
+      series('실적', hull.actual_mh, maximum, true));
+    chart.append(item);
+  }
+  get('rows').replaceChildren(rows);
+  get('chart').replaceChildren(chart);
+  get('as-of').textContent = data.as_of + ' 기준 · 한국 시간';
+  get('chart-scale').textContent = '공통 축 0–' + format.format(maximum) + ' MH';
+  get('results').hidden = !data.hulls.length;
+  status(data.hulls.length ? '' : '등록된 호선이 없습니다.');
+}
+async function load() {
+  const refresh = get('refresh');
+  if (refresh.disabled) return;
+  let token;
+  try { token = sessionStorage.getItem('shipyard-token'); } catch { token = null; }
+  get('session').textContent = token ? '포털 계정' : '로그인';
+  if (!token) {
+    get('results').hidden = true;
+    status('포털에서 로그인한 뒤 다시 열어 주세요.');
+    return;
+  }
+  refresh.disabled = true;
+  status('호선 진척을 불러오는 중입니다.');
+  try {
+    const response = await fetch('/api/hull_progress_dashboard', {
+      headers: {Authorization: 'Bearer ' + token}, signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) {
+      const message = {
+        401: '로그인이 만료되었습니다. 포털에서 다시 로그인해 주세요.',
+        403: '공수 진척, 탑재 계획 및 검사 실적을 모두 조회할 권한이 필요합니다.',
+        404: '호선 진척 API 연결을 확인해 주세요.'
+      }[response.status];
+      throw new Error(message || '호선 진척을 불러오지 못했습니다. 다시 시도해 주세요.');
+    }
+    render(await response.json());
+  } catch (error) {
+    get('results').hidden = true;
+    status(error.name === 'TimeoutError' ? 'ERP 응답이 늦습니다. 다시 시도해 주세요.' : error.message, true);
+  } finally {
+    refresh.disabled = false;
+  }
+}
+get('refresh').addEventListener('click', load);
+load();
+</script>
+<script src="/assistant/widget.js" data-context="portal" defer></script>
+</body>
+</html>

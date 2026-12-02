@@ -247,6 +247,8 @@ class Portal(BaseHTTPRequestHandler):
             if name.endswith('.js') and name[:-3].replace('-', '').isalnum() and (ROOT / 'nav' / name).is_file():
                 return self.send(200, (ROOT / 'nav' / name).read_bytes(), 'text/javascript')
             return self.send(404, {'message': '페이지가 없습니다.'})
+        if urlsplit(self.path).path in ('/hull-progress', '/hull-progress/'):
+            return self.send(200, (ROOT / 'hull-progress.html').read_bytes(), 'text/html')
         if self.path in ('/control', '/control/'):
             return self.send(200, (ROOT / 'control.html').read_bytes(), 'text/html')
         if urlsplit(self.path).path in ('/process-guide', '/process-guide/'):

@@ -14,6 +14,7 @@ import auth
 import bom
 import cache
 import geometry
+import hull_progress_dashboard
 import lots
 import menus
 import openapi
@@ -577,6 +578,11 @@ class Handler(BaseHTTPRequestHandler):
             granted = user_access(user)
             if table == 'me':
                 self.send(200, {'id': user['id'], 'name': user['name'], 'group_id': user['group_id'], **granted})
+                return
+            if table == hull_progress_dashboard.ROUTE:
+                with read_db() as db:
+                    payload = hull_progress_dashboard.read(db, granted['routes'])
+                self.send(200, payload)
                 return
             if table == 'crane_activity':
                 # Rail jib cranes now (or ?at=ISO time) from the ERP crane plan: the twin and the equipment monitor read it.
