@@ -36,3 +36,11 @@ API 주소는 `GET /api/hull_progress_dashboard`다. 응답은 `{as_of, hulls}`�
 - 날짜 슬라이더의 블록 상태는 화면에서 계산한다: 그날까지 합격한 블록은 완료, 오늘 이전 예정일을 넘긴 미완료는 지연, 미래 날짜에서 예정일이 지난 블록은 계획상 탑재.
 - 검증: ERP 119건, 디자인 검사, 실제 데이터 사본(원격 DB 읽기 전용 복사)과 임시 관리자 계정으로 헤드리스 Chrome 1440px·390px·다크, 재생·블록 선택·시점 전환·형상 없는 호선(SN2037) 확인. 실제 계정 로그인과 실기기(iPhone Safari)의 WebGL 성능은 확인하지 않았다.
 - 남은 항목: 블록 상자는 ERP 추정 형상이라 선형이 상자 모양이다. `model_asset`(OBJ)을 쓰면 실제 블록 모양을 그릴 수 있지만, OBJ는 `apps/twin/data/models`에 SN2040·SN2046 두 호선만 있고 SN2040 하나가 19MB라 이번에는 넣지 않았다.
+
+## 트윈 블록 모델 사용 (2026-12-02, `c7a4eff`)
+
+- 3D 화면이 상자 대신 트윈의 블록 OBJ(`apps/twin/unity/Assets/ShipyardTwin/Runtime/Resources/ShipyardTwin/Models/<호선>/<블록>.obj.bytes`, 12개 호선 948개)를 쓴다. 탑재 완료는 트윈 도장색 그대로, 나머지는 같은 색 반투명(.16). 날짜 재생·타임라인은 요청에 따라 뺐다.
+- 포털 `apps/portal/hull_models.py`: `GET /hull-progress/models/<호선>` → `{블록: OBJ 텍스트}` gzip JSON, 로그인 없음(트윈 WebGL 빌드에도 들어 있는 예시 자산), 이름은 `[A-Za-z0-9_-]{1,40}`만 받고 호선 폴더 밖은 읽지 않는다. 파일 시각·크기가 바뀌면 다시 묶는다. `SIWS_TWIN_MODELS`로 폴더를 바꿀 수 있다.
+- ERP 블록 응답에 `cog`(무게중심)를 더했다. OBJ 꼭짓점의 원점이 무게중심이다. ERP 값과 OBJ 머리말 948개가 모두 일치했다.
+- 모델 파싱은 화면 스레드에서 12ms마다 양보하며 진행한다. 헤드리스 Chrome(SwiftShader)에서 호선당 약 1~1.7초.
+- 남은 항목: 실기기(iPhone Safari)에서 SN2040(약 1.6MB 전송, 블록 138개) 성능은 확인하지 않았다. 트윈 파이프라인이 모델을 다시 만들면 포털은 자동으로 새 파일을 쓴다.
