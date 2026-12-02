@@ -28,3 +28,11 @@ API 주소는 `GET /api/hull_progress_dashboard`다. 응답은 `{as_of, hulls}`�
 - 신규 테스트는 집계 중복 방지, 최신 검사 결과, 기준일 경계, 데이터 없는 호선, 권한 부족 시 SQL 미실행을 확인했다. 블록 1개와 301개 모두 화면 집계 SQL 1회였다.
 - 동일한 디자인 검사기에 새 페이지를 임시 지정한 검사와 페이지 스크립트 문법 검사를 통과했다.
 - Chrome에서 임시 응답으로 표, 막대 공통 축, 좁은 화면, 로그인 필요·권한 부족·재시도 표시를 확인했다. 임시 SQLite ERP와 포털 HTTP 서버에서 홈 카드, 페이지 응답, 비로그인 401, 포털 로그인 후 API 200을 확인했다. ERP HTTP 테스트에서 일부 조회 권한 계정의 403 및 POST 거절도 확인했다. 운영 PostgreSQL 실측은 남아 있다.
+
+## 3D 화면 개편 (2026-12-02, `446e001`)
+
+- 화면: 야드 사진 HUD 지표 → 호선 카드 레일 → Three.js 3D 무대(`apps/portal/hull-progress-scene.js`, 포털 `/hull-progress/scene.js`) → 공정 단계별 공수 · 호선 비교 표. Three.js는 장비 모니터링과 같은 CDN importmap(0.160.0)을 쓴다. 형상이 없거나 WebGL·CDN을 못 쓰면 블록 타일 목록으로 대신한다.
+- API: `GET /api/hull_progress_dashboard?hull=<호선>` → `{as_of, hull, name, geometry, blocks[]}`. 블록마다 `status`(done·late·building·planned·unplanned), 계획·검사, 공정 단계 공수, 권한이 있으면 `box`(`block_geometry`)와 구역·조립·중량(`block_details`). SQL 3번 고정(테스트로 확인).
+- 날짜 슬라이더의 블록 상태는 화면에서 계산한다: 그날까지 합격한 블록은 완료, 오늘 이전 예정일을 넘긴 미완료는 지연, 미래 날짜에서 예정일이 지난 블록은 계획상 탑재.
+- 검증: ERP 119건, 디자인 검사, 실제 데이터 사본(원격 DB 읽기 전용 복사)과 임시 관리자 계정으로 헤드리스 Chrome 1440px·390px·다크, 재생·블록 선택·시점 전환·형상 없는 호선(SN2037) 확인. 실제 계정 로그인과 실기기(iPhone Safari)의 WebGL 성능은 확인하지 않았다.
+- 남은 항목: 블록 상자는 ERP 추정 형상이라 선형이 상자 모양이다. `model_asset`(OBJ)을 쓰면 실제 블록 모양을 그릴 수 있지만 호선당 수십 MB라 이번에는 넣지 않았다.
