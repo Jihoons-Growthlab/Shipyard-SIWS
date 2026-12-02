@@ -296,6 +296,8 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
 #team-next a{display:grid;justify-items:start;gap:0;min-height:var(--siws-touch-target);padding:var(--siws-space-2) var(--siws-space-3);border:1px solid var(--siws-line-subtle);border-radius:var(--siws-radius-sm);background:var(--siws-bg-surface);color:var(--siws-text);font-weight:var(--siws-weight-medium);font-size:var(--siws-text-sm);text-align:left}
 #team-next a span{color:var(--siws-text-secondary);font-size:var(--siws-text-xs)}
 #apps-note{margin-top:var(--siws-space-2);font-size:var(--siws-text-xs)}
+.portal-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:var(--siws-space-3);width:min(100% - 2 * var(--siws-gutter),var(--siws-content-max));margin:0 auto;padding:var(--siws-space-2) 0;border-top:1px solid var(--siws-line);font-size:var(--siws-text-sm);text-align:center}
+.portal-footer a{min-height:var(--siws-touch-target);padding:0 var(--siws-space-2);background:transparent;color:var(--siws-action-ink);text-decoration:underline;text-underline-offset:.2em}
 @media(max-width:420px){#team-metrics a{padding:var(--siws-space-2)}#team-metrics a strong{font-size:var(--siws-text-xl)}}
 </style>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -398,6 +400,10 @@ body:has(>header)>main{width:min(100% - 2 * var(--siws-gutter),var(--siws-conten
     </section>
   </div>
 </div></div></main>
+<footer class="portal-footer">
+  <p>개발 · Jihoons-Growthlab</p>
+  <a href="https://github.com/Jihoons-Growthlab/Shipyard-SIWS">GitHub 저장소</a>
+</footer>
 <script>
 const el = id => document.getElementById(id);
 const login = el('login');
